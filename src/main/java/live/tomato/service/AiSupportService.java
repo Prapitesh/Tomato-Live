@@ -55,15 +55,17 @@ public class AiSupportService {
       throw new IllegalArgumentException("Invalid AI base URL");
     }
     // A bare local Ollama host exposes its compatible API under /v1/.
-    if ("localhost".equalsIgnoreCase(root.getHost())
-        && root.getPort() == 11434
-        && "/".equals(root.getPath())) {
+    boolean localOllama =
+        ("localhost".equalsIgnoreCase(root.getHost()) || "127.0.0.1".equals(root.getHost()))
+            && root.getPort() == 11434;
+    if (localOllama && "/".equals(root.getPath())) {
       root = root.resolve("v1/");
     }
     endpoint = root.resolve("chat/completions");
     var http = new SimpleClientHttpRequestFactory();
     http.setConnectTimeout(5000);
-    http.setReadTimeout(20000);
+    // A CPU-only local model can take more than 20 seconds to load on first use.
+    http.setReadTimeout(localOllama ? 90_000 : 20_000);
     var clientBuilder = builder.requestFactory(http);
     if (apiKey != null && !apiKey.isBlank()) {
       clientBuilder.defaultHeader("Authorization", "Bearer " + apiKey.strip());
@@ -255,11 +257,13 @@ public class AiSupportService {
             "function",
             "function",
             Map.of(
-                "name", "get_order_facts",
+                "name",
+                "get_order_facts",
                 "description",
-                    "Read the authorized order's real status, payment state, rider location and ETA"
-                        + " from the database.",
-                "parameters", orderIdSchema()));
+                "Read the authorized order's real status, payment state, rider location and ETA"
+                    + " from the database.",
+                "parameters",
+                orderIdSchema()));
     Map<String, Object> classify =
         Map.of(
             "type",

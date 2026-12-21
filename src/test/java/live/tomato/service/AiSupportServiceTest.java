@@ -25,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -46,11 +47,13 @@ class AiSupportServiceTest {
     configure(BASE);
   }
 
-  @Test
-  void localOllamaUsesVersionedPath() {
-    configure("http://localhost:11434");
+  @ParameterizedTest
+  @ValueSource(strings = {"localhost", "127.0.0.1"})
+  void localOllamaUsesVersionedPath(String host) {
+    String base = "http://" + host + ":11434";
+    configure(base);
     server
-        .expect(requestTo("http://localhost:11434/v1/chat/completions"))
+        .expect(requestTo(base + "/v1/chat/completions"))
         .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
     assertThrows(ResponseStatusException.class, () -> service.answer(actor, request));
     server.verify();
