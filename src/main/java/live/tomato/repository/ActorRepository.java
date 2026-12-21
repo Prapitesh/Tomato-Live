@@ -1,0 +1,38 @@
+package live.tomato.repository;
+
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
+import java.util.UUID;
+import live.tomato.entity.Actor;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+
+public interface ActorRepository extends JpaRepository<Actor, UUID> {
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select a from Actor a where a.id=:id")
+  Optional<Actor> lockById(UUID id);
+
+  // PostgreSQL spatial index shortlist and SKIP LOCKED keep independent workers moving.
+  @Query(
+      value =
+          """
+          select a.id from orders o join actors shop on shop.id=o.restaurant_id
+          join rider_locations loc on point(loc.lng,loc.lat) <@ box(
+              point(shop.lng-0.05/greatest(0.00001,cos(radians(shop.lat))),shop.lat-0.05),
+              point(shop.lng+0.05/greatest(0.00001,cos(radians(shop.lat))),shop.lat+0.05))
+          join actors a on a.id=loc.rider_id
+          where o.id=:orderId and o.status='READY' and o.rider_id is null
+            and loc.seen_at>clock_timestamp()-interval '60 seconds'
+            and km(shop.lat,shop.lng,loc.lat,loc.lng)<=5
+            and (select count(*) from orders x where x.rider_id=a.id and x.status in ('READY','PICKED_UP'))
+               + (select count(*) from offers f where f.rider_id=a.id and state='OPEN' and expires_at>now()) < a.capacity
+            and not exists(select 1 from offers f where f.order_id=o.id and f.rider_id=a.id
+               and f.expires_at>now()-interval '60 seconds')
+          order by km(shop.lat,shop.lng,loc.lat,loc.lng), a.id
+          limit 1 for update of a skip locked
+          """,
+      nativeQuery = true)
+  Optional<UUID> findNearestAvailableRider(UUID orderId);
+}

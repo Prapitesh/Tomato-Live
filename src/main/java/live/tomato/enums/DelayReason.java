@@ -1,0 +1,13 @@
+package live.tomato.enums;
+
+public enum DelayReason {
+  AWAITING_RESTAURANT,
+  AWAITING_PAYMENT,
+  LONG_PREPARATION,
+  PREPARING,
+  AWAITING_RIDER,
+  RIDER_OFFLINE,
+  LONG_STAGE,
+  NO_CONFIRMED_DELAY,
+  FINISHED
+}

@@ -1,0 +1,10 @@
+.idea/
+*.iml
+target/
+.env
+*.log
+
+__pycache__/
+*.pyc
+.local-test/
+*.local.properties

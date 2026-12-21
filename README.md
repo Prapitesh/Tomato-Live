@@ -1,0 +1,46 @@
+# Tomato Live
+
+A Java 21 and Spring Data JPA backend for one city's restaurant orders. Start with an unpaid order and follow its ID through payment, kitchen acceptance, dispatch, pickup and delivery.
+
+## Local setup
+
+Open pom.xml as a Maven project in IntelliJ. Install JDK 21, Maven and PostgreSQL. On Windows with PostgreSQL 18, open PowerShell in this folder and run:
+
+```powershell
+.\Start-Local.ps1
+```
+
+Enter the local postgres password in the terminal. The script creates tomato_live if missing, sets temporary local secrets and starts on http://127.0.0.1:8091/docs. Stop with Ctrl+C. A restart rotates the local tokens. In pgAdmin refresh Databases, open tomato_live and run scripts/check.sql. Flyway applies V1 automatically. Do not execute V1 a second time.
+
+For other installations, create an empty tomato_live database. Set environment variables from .env.example in your shell or IntelliJ run configuration. Spring does not automatically read that file. Use a random JWT_SECRET of at least 32 bytes and an independent WEBHOOK_SECRET. Run **mvn spring-boot:run**. Default port is 8080. For the evaluation deployment set EVAL_ENABLED=true and configure the required test webhook secret from the brief outside Git. Use only synthetic data. Disable the actor factory outside evaluation.
+
+## Test identities and API
+
+POST /api/eval/actors with this JSON when evaluation is enabled:
+
+```json
+{"riders":2,"restaurants":1,"customers":2,"near":{"lat":17.42,"lng":78.47},"rider_capacity":2}
+```
+
+Use each returned token as Authorization: Bearer TOKEN for its actor. Tokens last 24 hours. There are no shared passwords. The public factory does not mint admins. The admin claim allows inspection and limited cancellation. Admin provisioning and production login are pending.
+
+1. Customer POST /api/orders with Idempotency-Key and {"restaurant_id":"UUID","total":250}. The demo trusts the supplied total. Reusing a key with changed input returns 409.
+2. POST /api/payments/webhook with the signed payment.succeeded event. See scripts/test.py for exact byte signing. Stale or forged events fail. Duplicate events return 409 without applying another payment.
+3. Restaurant POST /api/orders/{id}/status with {"status":"ACCEPTED"}, then READY. The customer may cancel while PLACED. The restaurant or admin can cancel through ACCEPTED. Refunds are outside the prototype.
+4. Rider POST /api/riders/{id}/location with {"lat":17.42,"lng":78.47} every five seconds. GET /api/riders/{id}/offers then POST /api/riders/{id}/offers/{offerId}/accept. The assigned rider posts PICKED_UP then DELIVERED to the status route.
+5. GET /api/orders/{id} shows the order. Customers use GET /api/orders/{id}/track with a bearer token and Accept: text/event-stream. Read tracking events every two seconds. Reconnect after ten minutes.
+6. POST /api/support/ask with {"order_id":"UUID","question":"Why is it late?"}. The service calls orderTool and delayTool and returns facts, a delay classification and a template answer. This is a rule-based baseline. Model-driven tool selection is pending.
+
+## Tests
+
+Run each Python 3 script against a fresh isolated test database with evaluation enabled. Set BASE_URL and the same WEBHOOK_SECRET as the server. Use manual environment setup for these tests because the quick-start script generates a private temporary secret.
+
+- python scripts/test.py checks the lifecycle, concurrent retries, payment errors, access control and SSE.
+- python scripts/race.py inserts synthetic offers to force contention. Point psql at the same disposable database with PGHOST, PGPORT, PGUSER and PGDATABASE. Never run against real orders.
+- python scripts/simulate.py runs 200 orders and 100 moving riders. Add 300 as an argument for the larger run. This local check differs from the evaluator's workload.
+
+## AI usage log
+
+AI assistance migrated persistence to six Spring Data JPA repositories and mapped the existing PostgreSQL tables. AI assistance produced the initial schema, Java services, setup script, tests and documentation. The generated implementation was compiled and exercised against PostgreSQL. A repeat test with old nearby riders demonstrated why the simulator needs isolated fixtures. Before submission, personally review the code, rerun the tests and record any changes and unresolved issues. Hosting, public repository setup, model integration and deployment verification remain open.
+## Deployment
+Build with Docker or Java 21. On Render create a Docker web service and a PostgreSQL database. Set DB_URL to a JDBC PostgreSQL URL, DB_USER, DB_PASSWORD, JWT_SECRET (at least 32 bytes), WEBHOOK_SECRET, EVAL_ENABLED=false and DOCS_ENABLED=false. Use HTTPS at the hosting edge. Enable evaluation only in an isolated test environment. Never commit real credentials. Production user provisioning and payment-provider integration must be configured before serving real customers.

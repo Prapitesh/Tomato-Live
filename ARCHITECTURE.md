@@ -1,0 +1,54 @@
+# How an order moves
+
+```mermaid
+flowchart TD
+  Client[Customer and restaurant] --> API[Orders and payment API]
+  API --> DB[(PostgreSQL)]
+  DB --> Q[Due dispatch jobs]
+  Q --> W[Scheduled worker]
+  W --> O[Offers]
+  O --> R[Rider API]
+  R --> DB
+  DB --> T[Tracking and support]
+  T --> Client
+```
+
+## Spring Boot packages
+
+Start with `live.tomato.TomatoApplication`. To trace a request, follow `OrderController.createOrder` into `OrderService.createOrder`, then `OrderRepository.insertIfAbsent`. Spring Data JPA loads the managed order using the customer ID and idempotency key. The service uses `OrderMapper` to return an `OrderResponse`.
+
+| Package | Responsibility |
+| --- | --- |
+| controller | HTTP routes, request validation and passing the authenticated actor to services |
+| service | Authorization, business rules and transaction boundaries |
+| repository | Spring Data JPA interfaces, entity lookups, projections and lock queries |
+| dto | Request and response records, including Position and JSON field names |
+| mapper | Converting entities and tracking projections into API responses |
+| entity | Hibernate mappings for all six tables |
+| enums | Role, OrderStatus and DelayReason |
+| config | Spring Security configuration and JWT beans |
+| security | JWT issuance, actor identity checks and webhook signatures |
+| exception | Error responses shared by all controllers |
+| scheduler | Periodic dispatch and tracking triggers |
+
+## Spring Data JPA
+
+Each table has an entity and a JpaRepository interface. RoleConverter translates the uppercase Role enum to the existing lowercase database values. Flyway owns schema changes. Hibernate validates the mappings at startup. Open Session in View is disabled.
+
+OrderService and PaymentService load a managed order under a pessimistic write lock. Hibernate flushes status, payment and assignment changes when the transaction commits. Derived methods read orders by idempotency key and count active assignments. The tracking query returns a read-only TrackingSnapshot projection.
+
+The Spring Data repositories use PostgreSQL native queries for atomic conflict handling, queue locks, time checks and spatial calculations. These queries run through Hibernate in the same transaction as entity changes. The database driver and the jdbc:postgresql connection URL remain required.
+
+## Data and concurrency
+
+The Flyway migration creates actors, rider_locations, orders, payments, dispatch_jobs and offers. The unique customer and key pair handles duplicate creation. PaymentService verifies the raw body before parsing it. The payment record and paid flag commit together.
+
+OrderService locks an order for transitions. Marking it READY and enqueuing dispatch share one transaction. DispatchWorker calls DispatchService once per job, so each transaction commits separately. DispatchJobRepository locks a due job with SKIP LOCKED. ActorRepository filters by a spatial bounding box and ranks riders within 5 km by great-circle distance. This assumes a city away from the poles and date line.
+
+RiderService locks the job and then the rider. A separate count under PostgreSQL READ COMMITTED sees assignments committed while waiting. The order must still have a null rider. A partial unique index prevents multiple live offers for one order. A failed acceptance rolls back all writes.
+
+The worker revisits an offer after 30 seconds. The database checks expiry at acceptance even if the worker is behind. A rider has a 60-second cooldown after expiry. No candidate triggers a two-second retry. A rider silent for 60 seconds is excluded even while the most recent position remains stored.
+
+## Trade-offs
+
+Tracking polls once per watched order every two seconds in one JVM. ETA uses straight-line travel at 20 km/h and two minutes for pickup. Missing or stale positions give no ETA. Support observations come from the database and cannot establish traffic or weather. At larger scale, use a shared event stream, bounded delivery queues and road travel estimates. Measure spatial index write cost before adding a separate cache. Multi-order capacity alone does not optimize a combined route.
