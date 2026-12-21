@@ -65,8 +65,11 @@ public class TrackingService {
           for (var stream : group) {
             try {
               stream.send(SseEmitter.event().name("tracking").data(data));
-            } catch (Exception ex) {
-              group.remove(stream);
+            } catch (java.io.IOException | IllegalStateException ex) {
+              streams.computeIfPresent(id, (key, current) -> {
+                current.remove(stream);
+                return current.isEmpty() ? null : current;
+              });
             }
           }
         });
