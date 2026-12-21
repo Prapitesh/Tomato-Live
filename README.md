@@ -4,15 +4,22 @@ A Java 21 and Spring Data JPA backend for one city's restaurant orders. Start wi
 
 ## Local setup
 
-Open pom.xml as a Maven project in IntelliJ. Install JDK 21, Maven and PostgreSQL. On Windows with PostgreSQL 18, open PowerShell in this folder and run:
+Open pom.xml as a Maven project in IntelliJ. Install JDK 21, Maven and PostgreSQL. Ensure Ollama is running locally and has the `llama3.2:3b` model available:
+
+```powershell
+ollama pull llama3.2:3b
+ollama serve
+```
+
+On Windows with PostgreSQL 18, open PowerShell in this folder and run:
 
 ```powershell
 .\Start-Local.ps1
 ```
 
-Enter the local postgres password in the terminal. The script creates tomato_live if missing, sets temporary local secrets and starts on http://127.0.0.1:8091/docs. Stop with Ctrl+C. A restart rotates the local tokens. In pgAdmin refresh Databases, open tomato_live and run scripts/check.sql. Flyway applies V1 automatically. Do not execute V1 a second time.
+Enter the local postgres password in the terminal. The script creates tomato_live if missing, sets temporary local secrets and starts on http://127.0.0.1:8091/docs. Stop with Ctrl+C. In pgAdmin refresh Databases, open tomato_live and run scripts/check.sql. Flyway applies V1 automatically. Do not execute V1 a second time.
 
-For other installations, create an empty tomato_live database. Set environment variables from .env.example in your shell or IntelliJ run configuration. Spring does not automatically read that file. Use a random JWT_SECRET of at least 32 bytes and an independent WEBHOOK_SECRET. Run **mvn spring-boot:run**. Default port is 8080. For the evaluation deployment set EVAL_ENABLED=true and configure the required test webhook secret from the brief outside Git. Use only synthetic data. Disable the actor factory outside evaluation.
+For other installations, create an empty tomato_live database. Set environment variables from .env.example in your shell or IntelliJ run configuration. Spring does not automatically read that file. Use a random JWT_SECRET of at least 32 bytes and an independent WEBHOOK_SECRET. Run **mvn spring-boot:run**. Default port is 8080. Configure AI_BASE_URL and AI_MODEL for an OpenAI-compatible chat-completions endpoint; AI_API_KEY is optional for local Ollama and should be kept secret for hosted providers. For the evaluation deployment set EVAL_ENABLED=true and configure the required test webhook secret from the brief outside Git. Use only synthetic data. Disable the actor factory outside evaluation.
 
 ## Test identities and API
 
@@ -29,7 +36,7 @@ Use each returned token as Authorization: Bearer TOKEN for its actor. Tokens las
 3. Restaurant POST /api/orders/{id}/status with {"status":"ACCEPTED"}, then READY. The customer may cancel while PLACED. The restaurant or admin can cancel through ACCEPTED. Refunds are outside the prototype.
 4. Rider POST /api/riders/{id}/location with {"lat":17.42,"lng":78.47} every five seconds. GET /api/riders/{id}/offers then POST /api/riders/{id}/offers/{offerId}/accept. The assigned rider posts PICKED_UP then DELIVERED to the status route.
 5. GET /api/orders/{id} shows the order. Customers use GET /api/orders/{id}/track with a bearer token and Accept: text/event-stream. Read tracking events every two seconds. Reconnect after ten minutes.
-6. POST /api/support/ask with {"order_id":"UUID","question":"Why is it late?"}. The service calls orderTool and delayTool and returns facts, a delay classification and a template answer. This is a rule-based baseline. Model-driven tool selection is pending.
+6. POST /api/support/ask with {"order_id":"UUID","question":"Why is it late?"}. The AI assistant uses model-selected tool calls: get_order_facts reads the authorized order snapshot from PostgreSQL, and classify_delay returns a rule-based delay classification grounded in that snapshot. The model may only answer from tool results; it cannot access another order.
 
 ## Tests
 
@@ -38,9 +45,12 @@ Run each Python 3 script against a fresh isolated test database with evaluation 
 - python scripts/test.py checks the lifecycle, concurrent retries, payment errors, access control and SSE.
 - python scripts/race.py inserts synthetic offers to force contention. Point psql at the same disposable database with PGHOST, PGPORT, PGUSER and PGDATABASE. Never run against real orders.
 - python scripts/simulate.py runs 200 orders and 100 moving riders. Add 300 as an argument for the larger run. This local check differs from the evaluator's workload.
+- python scripts/test_ai_support.py checks model-selected support tool calls, grounded order facts and delay classification. It requires Ollama (or another compatible AI endpoint) and EVAL_ENABLED=true.
 
 ## AI usage log
 
-AI assistance migrated persistence to six Spring Data JPA repositories and mapped the existing PostgreSQL tables. AI assistance produced the initial schema, Java services, setup script, tests and documentation. The generated implementation was compiled and exercised against PostgreSQL. A repeat test with old nearby riders demonstrated why the simulator needs isolated fixtures. Before submission, personally review the code, rerun the tests and record any changes and unresolved issues. Hosting, public repository setup, model integration and deployment verification remain open.
+AI assistance migrated persistence to six Spring Data JPA repositories and mapped the existing PostgreSQL tables. AI assistance produced the initial schema, Java services, setup script, tests and documentation. The generated implementation was compiled and exercised against PostgreSQL. A repeat test with old nearby riders demonstrated why the simulator needs isolated fixtures. The support endpoint now uses an OpenAI-compatible chat-completions API with model-selected tool calls, configured by AI_BASE_URL, AI_MODEL and optional AI_API_KEY. Before submission, personally review the code, rerun the tests and record any changes and unresolved issues.
+
 ## Deployment
-Build with Docker or Java 21. On Render create a Docker web service and a PostgreSQL database. Set DB_URL to a JDBC PostgreSQL URL, DB_USER, DB_PASSWORD, JWT_SECRET (at least 32 bytes), WEBHOOK_SECRET, EVAL_ENABLED=false and DOCS_ENABLED=false. Use HTTPS at the hosting edge. Enable evaluation only in an isolated test environment. Never commit real credentials. Production user provisioning and payment-provider integration must be configured before serving real customers.
+
+Build with Docker or Java 21. On Render create a Docker web service and a PostgreSQL database. Set DB_URL to a JDBC PostgreSQL URL, DB_USER, DB_PASSWORD, JWT_SECRET (at least 32 bytes), WEBHOOK_SECRET, EVAL_ENABLED=false, DOCS_ENABLED=false, AI_BASE_URL, AI_MODEL and AI_API_KEY if required by the selected model provider. Use HTTPS at the hosting edge. The deployed app must be able to reach the configured AI endpoint; localhost Ollama on your development computer is not reachable from Render. Enable evaluation only in the isolated evaluation deployment. Never commit real credentials. Production user provisioning and payment-provider integration must be configured before serving real customers.

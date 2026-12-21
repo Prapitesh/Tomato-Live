@@ -52,3 +52,14 @@ The worker revisits an offer after 30 seconds. The database checks expiry at acc
 ## Trade-offs
 
 Tracking polls once per watched order every two seconds in one JVM. ETA uses straight-line travel at 20 km/h and two minutes for pickup. Missing or stale positions give no ETA. Support observations come from the database and cannot establish traffic or weather. At larger scale, use a shared event stream, bounded delivery queues and road travel estimates. Measure spatial index write cost before adding a separate cache. Multi-order capacity alone does not optimize a combined route.
+
+## AI support tool flow
+
+`SupportController` authenticates the customer and passes the request to `SupportService`, which delegates to `AiSupportService`. The assistant uses an OpenAI-compatible chat-completions endpoint and exposes only two function tools:
+
+- `get_order_facts(order_id)` reads the current tracking snapshot from PostgreSQL.
+- `classify_delay(order_id)` reads the same snapshot and applies the deterministic delay classifier.
+
+The service checks the caller's order access before invoking the model and checks the requested order ID again before executing every tool call. The model is instructed to answer only from tool output. The application rejects responses that skip the required facts tool, or skip delay classification for a delay question. The model selects and explains the relevant tool use; the delay classification itself remains deterministic and evidence-based.
+
+Local development defaults to Ollama at `http://localhost:11434` with `llama3.2:3b`. A hosted deployment must set `AI_BASE_URL` to a reachable OpenAI-compatible endpoint and configure `AI_MODEL` and `AI_API_KEY` when required. A developer's localhost Ollama instance is not reachable from Render.
