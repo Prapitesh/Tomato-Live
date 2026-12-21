@@ -58,3 +58,11 @@ Build with Docker or Java 21. On Render create a Docker web service and a Postgr
 ## Admin provisioning
 
 The evaluator's actor factory intentionally creates only customer, restaurant and rider test identities. To provision the first admin, set `ADMIN_BOOTSTRAP_ENABLED=true` and provide a unique `ADMIN_BOOTSTRAP_SECRET` of at least 32 characters. Call `POST /api/admin/bootstrap` with the `X-Admin-Bootstrap-Key` header. The endpoint creates only the first admin and returns a 24-hour JWT. Immediately set `ADMIN_BOOTSTRAP_ENABLED=false` after provisioning. The database's partial unique index prevents a second bootstrap admin. Never put the bootstrap secret in Git or a public request log.
+
+### Render Blueprint
+
+The root-level `render.yaml` defines a Docker web service and a PostgreSQL database in Singapore. In the Render Dashboard choose **New → Blueprint**, connect this repository on `main`, and review the resources before selecting Deploy. Render prompts for `AI_BASE_URL`, `AI_MODEL` and `AI_API_KEY`; use an OpenAI-compatible provider reachable from Render. Do not use `localhost` for a hosted AI endpoint.
+
+The Blueprint uses free plans only and does not create or upgrade any paid resource. Free Render Postgres is limited to 1 GB and expires 30 days after creation; free web services can spin down when idle. Treat this as a short-lived evaluation deployment, not production hosting. If the workspace already has its one allowed free Postgres instance, choose another database plan only after reviewing the cost.
+
+The Blueprint enables the evaluation actor factory and API docs for the isolated evaluation service. It generates JWT and webhook secrets, keeps admin bootstrap disabled, and wires database host/port/name/user/password from Render Postgres. For production, disable the evaluation actor factory and API docs, and implement real user provisioning and payment-provider integration.

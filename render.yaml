@@ -1,0 +1,53 @@
+services:
+  - type: web
+    name: tomato-live-api
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /v3/api-docs
+    autoDeploy: true
+    envVars:
+      - key: DB_HOST
+        fromDatabase:
+          name: tomato-live-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: tomato-live-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: tomato-live-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: tomato-live-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: tomato-live-db
+          property: password
+      - key: JWT_SECRET
+        generateValue: true
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: EVAL_ENABLED
+        value: "true"
+      - key: DOCS_ENABLED
+        value: "true"
+      - key: ADMIN_BOOTSTRAP_ENABLED
+        value: "false"
+      - key: AI_BASE_URL
+        sync: false
+      - key: AI_MODEL
+        sync: false
+      - key: AI_API_KEY
+        sync: false
+
+databases:
+  - name: tomato-live-db
+    databaseName: tomato_live
+    user: tomato_live
+    plan: free
+    region: singapore
+    postgresMajorVersion: "18"
