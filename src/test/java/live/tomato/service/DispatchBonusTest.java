@@ -121,7 +121,7 @@ class DispatchBonusTest {
     when(actors.hasDispatchSlot(rider)).thenReturn(false);
     assertTrue(service.processNextOrder());
     verify(jobs).scheduleRetry(order);
-    verify(offers, never()).createOffer(order, rider);
+    verify(jobs, never()).createOfferAndScheduleExpiry(order, rider);
   }
 
   @Test
@@ -135,11 +135,12 @@ class DispatchBonusTest {
     when(jobs.isSurging(order)).thenReturn(false, true);
     when(actors.findNearestAvailableRider(order, 8)).thenReturn(Optional.of(rider));
     when(actors.hasDispatchSlot(rider)).thenReturn(true);
+    when(jobs.createOfferAndScheduleExpiry(order, rider)).thenReturn(1);
     service.processNextOrder();
     verify(jobs).scheduleRetry(order);
     verify(actors, never()).findNearestAvailableRider(order, 8);
     service.processNextOrder();
-    verify(offers).createOffer(order, rider);
+    verify(jobs).createOfferAndScheduleExpiry(order, rider);
     when(actors.findNearestAvailableRider(order, 5)).thenReturn(Optional.of(rider));
     service.processNextOrder();
     verify(actors, times(1)).findNearestAvailableRider(order, 8);

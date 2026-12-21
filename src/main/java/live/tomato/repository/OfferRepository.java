@@ -19,12 +19,6 @@ public interface OfferRepository extends JpaRepository<Offer, UUID> {
 
   @Modifying
   @Query(
-      value = "insert into offers(order_id,rider_id) values(:orderId,:riderId)",
-      nativeQuery = true)
-  int createOffer(UUID orderId, UUID riderId);
-
-  @Modifying
-  @Query(
       value =
           """
           update offers set state='ACCEPTED' where id=:offerId and rider_id=:riderId

@@ -46,12 +46,16 @@ def main():
     deadline = start + 120
 
     def move():
-        with ThreadPoolExecutor(max_workers=12) as pool:
-            stop.wait(5)
+        # Stagger 20 riders per second instead of bursting 100 updates at once.
+        # Each group is scheduled once per five-second cycle.
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            stop.wait(1)
+            group = 0
             while not stop.is_set():
                 tick = time.monotonic()
-                list(pool.map(ping, range(100)))
-                stop.wait(max(0.05, 5 + tick - time.monotonic()))
+                list(pool.map(ping, range(group * 20, (group + 1) * 20)))
+                group = (group + 1) % 5
+                stop.wait(max(0.05, 1 + tick - time.monotonic()))
 
     def place(i):
         if stop.wait(max(0, start+i*.04-time.monotonic())) or time.monotonic() >= deadline:
@@ -97,11 +101,19 @@ def main():
                 delivered[oid] = time.monotonic()
 
     def dispatch():
-        with ThreadPoolExecutor(max_workers=24) as pool:
-            # Continuously consume offers while the placement pool is still working.
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            # Poll in staggered groups so empty inboxes do not overwhelm writes.
+            group = 0
             while not stop.is_set():
-                list(pool.map(deliver, riders))
-                stop.wait(.15)
+                with lock:
+                    outstanding = len(created) - len(delivered)
+                if outstanding == 0:
+                    stop.wait(.25)
+                    continue
+                tick = time.monotonic()
+                list(pool.map(deliver, riders[group * 20:(group + 1) * 20]))
+                group = (group + 1) % 5
+                stop.wait(max(.1, .6 + tick - time.monotonic()))
 
     with ThreadPoolExecutor(max_workers=2) as workers, ThreadPoolExecutor(max_workers=16) as placement:
         moving = workers.submit(move)

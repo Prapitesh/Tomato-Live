@@ -1,9 +1,41 @@
 """Run on an isolated database with EVAL_ENABLED=true and WEBHOOK_SECRET set."""
 import os, time, uuid, hmac, json, urllib.request, urllib.error
+import threading, urllib.parse
+from http import client as http_client
 from concurrent.futures import ThreadPoolExecutor
 
 base = os.getenv('BASE_URL','http://127.0.0.1:8080').rstrip('/')
 http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+origin = urllib.parse.urlsplit(base)
+connections = threading.local()
+
+
+def request_json(path, raw, headers, timeout):
+    # Reuse one HTTP/1.1 connection per worker thread. Signed bodies are sent unchanged.
+    method = 'GET' if raw is None else 'POST'
+    for attempt in range(2):
+        conn = getattr(connections, 'conn', None)
+        if conn is None:
+            cls = http_client.HTTPSConnection if origin.scheme == 'https' else http_client.HTTPConnection
+            conn = connections.conn = cls(origin.hostname, origin.port, timeout=timeout)
+        conn.timeout = timeout
+        if conn.sock is not None:
+            conn.sock.settimeout(timeout)
+        try:
+            conn.request(method, origin.path.rstrip('/') + path, body=raw, headers=headers)
+            response = conn.getresponse()
+            body = response.read()
+            code = response.status
+            if response.will_close:
+                conn.close()
+                connections.conn = None
+            return code, json.loads(body) if code < 400 else body.decode()
+        except (OSError, http_client.HTTPException):
+            conn.close()
+            connections.conn = None
+            # A POST may already have committed; only retry harmless reads.
+            if method != 'GET' or attempt == 1:
+                raise
 
 def call(path, actor=None, data=None, headers=None, codes=(200,)):
     headers = dict(headers or {})
@@ -11,13 +43,14 @@ def call(path, actor=None, data=None, headers=None, codes=(200,)):
         headers['Authorization']='Bearer '+actor['token']
     headers['Content-Type']='application/json'
     raw = json.dumps(data).encode() if data is not None else None
-    try:
-        with http.open(urllib.request.Request(base+path,raw,headers),timeout=120 if path.endswith("/support/ask") else 10) as r:
-            if path.endswith('/track'):
+    if path.endswith('/track'):
+        try:
+            with http.open(urllib.request.Request(base+path,raw,headers),timeout=10) as r:
                 return json.loads(next(line[5:] for line in r if line.startswith(b'data:')))
-            code, result = r.status,json.load(r)
-    except urllib.error.HTTPError as e:
-        code, result = e.code,e.read().decode()
+        except urllib.error.HTTPError as e:
+            code, result = e.code,e.read().decode()
+    else:
+        code, result = request_json(path, raw, headers, 120 if path.endswith("/support/ask") else 10)
     assert code in codes,(path,code,result)
     return result
 

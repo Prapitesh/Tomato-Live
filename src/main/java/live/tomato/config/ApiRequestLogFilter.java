@@ -41,9 +41,14 @@ public class ApiRequestLogFilter extends OncePerRequestFilter {
         completed = true;
       } finally {
         int status = completed || response.isCommitted() ? response.getStatus() : 500;
-        var event = status >= 500 ? log.atError() : status >= 400 ? log.atWarn() : log.atInfo();
         // Security can reject a request before MVC selects a route. Never log raw URLs.
         Object route = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        // Successful location pings and inbox polls dominate traffic. Keep them at DEBUG,
+        // while every warning/error and other successful route remains visible at INFO.
+        boolean highFrequency = "/api/riders/{id}/location".equals(route)
+            || "/api/riders/{id}/offers".equals(route);
+        var event = status >= 500 ? log.atError() : status >= 400 ? log.atWarn()
+            : highFrequency ? log.atDebug() : log.atInfo();
         Object reason = request.getAttribute(REASON);
         if (reason == null && status == 401) reason = "Authentication required";
         if (reason == null && status == 403) reason = "Access denied";

@@ -89,7 +89,7 @@ public class RiderService {
     if (order.getRiderId() != null || order.getStatus() != OrderStatus.READY)
       throw new ResponseStatusException(CONFLICT, "Already assigned");
     order.assignRider(riderId);
-    dispatchJobRepository.deleteById(orderId);
+    dispatchJobRepository.removeAssignedJob(orderId);
     return new AssignmentResponse(orderId, riderId);
   }
 }

@@ -8,7 +8,6 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 import java.util.UUID;
 import live.tomato.dto.CreateOrderRequest;
 import live.tomato.dto.OrderResponse;
-import live.tomato.entity.DispatchJob;
 import live.tomato.entity.Order;
 import live.tomato.enums.OrderStatus;
 import live.tomato.enums.Role;
@@ -41,10 +40,12 @@ public class OrderService {
     actor.requireRole(Role.CUSTOMER);
     if (key.isBlank() || key.length() > 128)
       throw new ResponseStatusException(BAD_REQUEST, "Invalid Idempotency-Key");
-    orderRepository.insertIfAbsent(actor.id(), request.restaurantId(), key, request.total());
     Order order =
         orderRepository
-            .findByCustomerIdAndIdemKey(actor.id(), key)
+            .insertIfAbsent(actor.id(), request.restaurantId(), key, request.total())
+            // A conflicting insert may have committed after the INSERT snapshot.
+            // Read it in a separate statement only when no new row was returned.
+            .or(() -> orderRepository.findByCustomerIdAndIdemKey(actor.id(), key))
             .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "Unknown restaurant"));
     if (!order.getRestaurantId().equals(request.restaurantId())
         || order.getTotal().compareTo(request.total()) != 0)
@@ -75,7 +76,7 @@ public class OrderService {
     if (!canTransition(actor, order, next))
       throw new ResponseStatusException(CONFLICT, "Illegal transition or payment pending");
     order.changeStatus(next);
-    if (next == OrderStatus.READY) dispatchJobRepository.save(new DispatchJob(id));
+    if (next == OrderStatus.READY) dispatchJobRepository.enqueue(id);
     return orderMapper.toResponse(order);
   }
 

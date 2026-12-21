@@ -35,8 +35,8 @@ public class DispatchService {
     if (candidate.isEmpty() || !actorRepository.hasDispatchSlot(candidate.get()))
       dispatchJobRepository.scheduleRetry(orderId);
     else {
-      offerRepository.createOffer(orderId, candidate.get());
-      dispatchJobRepository.scheduleExpiry(orderId);
+      if (dispatchJobRepository.createOfferAndScheduleExpiry(orderId, candidate.get()) != 1)
+        throw new IllegalStateException("Dispatch job disappeared while locked");
     }
     return true;
   }

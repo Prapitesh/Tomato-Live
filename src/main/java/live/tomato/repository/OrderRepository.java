@@ -12,7 +12,6 @@ import live.tomato.repository.projection.RouteOrder;
 import live.tomato.repository.projection.TrackingSnapshot;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface OrderRepository extends JpaRepository<Order, UUID> {
@@ -38,16 +37,18 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
   List<RouteOrder> findRouteOrders(UUID riderId);
 
   // The database decides the winner when identical keys arrive together.
-  @Modifying
   @Query(
       value =
           """
-          insert into orders(customer_id,restaurant_id,idem_key,total)
-          select :customerId,id,:key,:total from actors where id=:restaurantId and role='restaurant'
-          on conflict(customer_id,idem_key) do nothing
+          with inserted as (
+            insert into orders(customer_id,restaurant_id,idem_key,total)
+            select :customerId,id,:key,:total from actors where id=:restaurantId and role='restaurant'
+            on conflict(customer_id,idem_key) do nothing returning *
+          )
+          select * from inserted
           """,
       nativeQuery = true)
-  int insertIfAbsent(UUID customerId, UUID restaurantId, String key, BigDecimal total);
+  Optional<Order> insertIfAbsent(UUID customerId, UUID restaurantId, String key, BigDecimal total);
 
   // One snapshot per watched order. Estimate travel at 20 km/h plus two minutes for pickup.
   @Query(

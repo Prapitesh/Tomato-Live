@@ -69,8 +69,25 @@ public interface DispatchJobRepository extends JpaRepository<DispatchJob, UUID> 
   int scheduleRetry(UUID orderId);
 
   @Modifying
+  @Query(value = "insert into dispatch_jobs(order_id) values(:orderId)", nativeQuery = true)
+  int enqueue(UUID orderId);
+
+  @Modifying
+  @Query(value = "delete from dispatch_jobs where order_id=:orderId", nativeQuery = true)
+  int removeAssignedJob(UUID orderId);
+
+  // Reserve and schedule the 30-second expiry in one SQL statement, under the job and rider locks.
+  @Modifying
   @Query(
-      "update DispatchJob j set j.runAt=(select f.expiresAt from Offer f where f.orderId=:orderId"
-          + " and f.state=live.tomato.enums.OfferState.OPEN) where j.orderId=:orderId")
-  int scheduleExpiry(UUID orderId);
+      value =
+          """
+          with reserved as (
+            insert into offers(order_id,rider_id) values(:orderId,:riderId)
+            returning expires_at
+          )
+          update dispatch_jobs j set run_at=reserved.expires_at from reserved
+          where j.order_id=:orderId
+          """,
+      nativeQuery = true)
+  int createOfferAndScheduleExpiry(UUID orderId, UUID riderId);
 }
