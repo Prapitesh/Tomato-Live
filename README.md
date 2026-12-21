@@ -29,7 +29,7 @@ POST /api/eval/actors with this JSON when evaluation is enabled:
 {"riders":2,"restaurants":1,"customers":2,"near":{"lat":17.42,"lng":78.47},"rider_capacity":2}
 ```
 
-Use each returned token as Authorization: Bearer TOKEN for its actor. Tokens last 24 hours. There are no shared passwords. The public factory does not mint admins. The admin claim allows inspection and limited cancellation. Admin provisioning and production login are pending.
+Use each returned token as Authorization: Bearer TOKEN for its actor. Tokens last 24 hours. There are no shared passwords. The public factory does not mint admins. The admin claim allows inspection and limited cancellation. The one-time admin bootstrap is described below; production customer/rider login remains out of scope.
 
 1. Customer POST /api/orders with Idempotency-Key and {"restaurant_id":"UUID","total":250}. The demo trusts the supplied total. Reusing a key with changed input returns 409.
 2. POST /api/payments/webhook with the signed payment.succeeded event. See scripts/test.py for exact byte signing. Stale or forged events fail. Duplicate events return 409 without applying another payment.
@@ -53,7 +53,7 @@ AI assistance migrated persistence to six Spring Data JPA repositories and mappe
 
 ## Deployment
 
-Build with Docker or Java 21. On Render create a Docker web service and a PostgreSQL database. Set DB_URL to a JDBC PostgreSQL URL, DB_USER, DB_PASSWORD, JWT_SECRET (at least 32 bytes), WEBHOOK_SECRET, EVAL_ENABLED=false, DOCS_ENABLED=false, AI_BASE_URL, AI_MODEL and AI_API_KEY if required by the selected model provider. Use HTTPS at the hosting edge. The deployed app must be able to reach the configured AI endpoint; localhost Ollama on your development computer is not reachable from Render. Enable evaluation only in the isolated evaluation deployment. Never commit real credentials. Production user provisioning and payment-provider integration must be configured before serving real customers.
+Build with Docker or Java 21. On Render create a Docker web service and a PostgreSQL database. Set DB_URL to a JDBC PostgreSQL URL, DB_USER, DB_PASSWORD, JWT_SECRET (at least 32 bytes), WEBHOOK_SECRET, EVAL_ENABLED=false, DOCS_ENABLED=false, AI_BASE_URL, AI_MODEL and AI_API_KEY if required by the selected model provider. Use HTTPS at the hosting edge. The deployed app must be able to reach the configured AI endpoint; localhost Ollama on your development computer is not reachable from Render. Enable evaluation only in the isolated evaluation deployment. Never commit real credentials. The one-time admin bootstrap is implemented for controlled provisioning. Production customer/rider login, payment-provider integration and real-order safeguards must still be configured before serving real customers.
 
 ## Admin provisioning
 

@@ -30,3 +30,14 @@ Environment: local Spring Boot instance on port 8081, PostgreSQL database tomato
 - Added four service tests: successful first-admin provisioning, incorrect secret rejection, duplicate-admin rejection, and weak configured-secret rejection.
 - Full Maven verification: 6 tests passed, 0 failures, 0 errors; build successful.
 - The admin endpoint remains disabled by default. A live HTTP bootstrap request was not part of this validation.
+
+## Fresh-database startup validation - 2026-12-21
+
+- Recreated an isolated PostgreSQL database from empty state.
+- Started the Spring Boot application with Java 21 against that database.
+- Flyway validated and applied V1 and V2 successfully; Hibernate initialized; Tomcat started on port 8081.
+- The scheduled dispatch worker remained active without missing-table errors after startup.
+- GET /v3/api-docs returned HTTP 200.
+- POST /api/admin/bootstrap with an invalid key returned HTTP 401.
+- Valid first-admin HTTP provisioning and repeat-request HTTP 409 were not completed in this run; service-level tests cover those cases.
+- Main tomato_live database was not used or modified by this validation.
