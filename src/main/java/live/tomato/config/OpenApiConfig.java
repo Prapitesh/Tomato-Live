@@ -32,7 +32,7 @@ public class OpenApiConfig {
           responses.putIfAbsent(error.getKey(), new io.swagger.v3.oas.models.responses.ApiResponse().description(error.getValue()));
         }
       }));
-      for (String path : java.util.List.of("/api/eval/actors", "/api/payments/webhook")) {
+      for (String path : java.util.List.of("/api/eval/actors", "/api/admin/bootstrap", "/api/payments/webhook")) {
         var item = api.getPaths().get(path);
         if (item != null && item.getPost() != null) {
           item.getPost().setSecurity(java.util.List.of());

@@ -14,6 +14,12 @@ public interface ActorRepository extends JpaRepository<Actor, UUID> {
   @Query("select a from Actor a where a.id=:id")
   Optional<Actor> lockById(UUID id);
 
+  @Query(value = "select exists(select 1 from actors where role='admin')", nativeQuery = true)
+  boolean adminExists();
+
+  @Query(value = "select pg_advisory_xact_lock(741920261221::bigint)::text", nativeQuery = true)
+  String lockAdminBootstrap();
+
   // PostgreSQL spatial index shortlist and SKIP LOCKED keep independent workers moving.
   @Query(
       value =

@@ -21,3 +21,12 @@ Environment: local Spring Boot instance on port 8081, PostgreSQL database tomato
 - Asked "Why is my order late?"; the model invoked classify_delay and returned AWAITING_PAYMENT, consistent with the database's unpaid order state.
 - The service rejects model responses that omit required tool calls and restricts tool access to the authenticated order.
 - Cloud AI connectivity is not yet verified; the hosted service must be configured with a reachable OpenAI-compatible AI endpoint.
+
+## Admin bootstrap validation - 2026-12-21
+
+- Executed V1 and V2 migration SQL against a separate temporary PostgreSQL database; both completed successfully.
+- Verified the partial unique index permits at most one row with role `admin`.
+- Executed the PostgreSQL transaction-scoped advisory lock query used to serialize bootstrap attempts across application instances.
+- Added four service tests: successful first-admin provisioning, incorrect secret rejection, duplicate-admin rejection, and weak configured-secret rejection.
+- Full Maven verification: 6 tests passed, 0 failures, 0 errors; build successful.
+- The admin endpoint remains disabled by default. A live HTTP bootstrap request was not part of this validation.

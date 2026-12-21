@@ -47,6 +47,7 @@ public class SecurityConfig {
                         "/swagger-ui/**",
                         "/v3/api-docs/**",
                         "/api/eval/actors",
+                        "/api/admin/bootstrap",
                         "/api/payments/webhook",
                         "/error")
                     .permitAll()

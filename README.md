@@ -54,3 +54,7 @@ AI assistance migrated persistence to six Spring Data JPA repositories and mappe
 ## Deployment
 
 Build with Docker or Java 21. On Render create a Docker web service and a PostgreSQL database. Set DB_URL to a JDBC PostgreSQL URL, DB_USER, DB_PASSWORD, JWT_SECRET (at least 32 bytes), WEBHOOK_SECRET, EVAL_ENABLED=false, DOCS_ENABLED=false, AI_BASE_URL, AI_MODEL and AI_API_KEY if required by the selected model provider. Use HTTPS at the hosting edge. The deployed app must be able to reach the configured AI endpoint; localhost Ollama on your development computer is not reachable from Render. Enable evaluation only in the isolated evaluation deployment. Never commit real credentials. Production user provisioning and payment-provider integration must be configured before serving real customers.
+
+## Admin provisioning
+
+The evaluator's actor factory intentionally creates only customer, restaurant and rider test identities. To provision the first admin, set `ADMIN_BOOTSTRAP_ENABLED=true` and provide a unique `ADMIN_BOOTSTRAP_SECRET` of at least 32 characters. Call `POST /api/admin/bootstrap` with the `X-Admin-Bootstrap-Key` header. The endpoint creates only the first admin and returns a 24-hour JWT. Immediately set `ADMIN_BOOTSTRAP_ENABLED=false` after provisioning. The database's partial unique index prevents a second bootstrap admin. Never put the bootstrap secret in Git or a public request log.
