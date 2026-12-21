@@ -3,7 +3,13 @@ package live.tomato.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.URI;
 import java.util.ArrayList;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.client.ResourceAccessException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +32,8 @@ import org.springframework.web.server.ResponseStatusException;
 public class AiSupportService {
   private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
 
+  private static final Logger log = LoggerFactory.getLogger(AiSupportService.class);
+  private final URI endpoint;
   private final RestClient client;
   private final ObjectMapper objectMapper;
   private final String model;
@@ -40,14 +48,28 @@ public class AiSupportService {
       @Value("${tomato.ai.api-key:}") String apiKey,
       OrderService orderService,
       TrackingService trackingService) {
-    var normalizedBaseUrl = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
-    var clientBuilder = builder.baseUrl(normalizedBaseUrl);
+    String base = baseUrl.strip();
+    URI root = URI.create(base.endsWith("/") ? base : base + "/");
+    if (root.getHost() == null || root.getRawQuery() != null || root.getRawFragment() != null
+        || root.getUserInfo() != null) {
+      throw new IllegalArgumentException("Invalid AI base URL");
+    }
+    endpoint = root.resolve("chat/completions");
+    var http = new SimpleClientHttpRequestFactory();
+    http.setConnectTimeout(5000);
+    http.setReadTimeout(20000);
+    var clientBuilder = builder.requestFactory(http);
     if (apiKey != null && !apiKey.isBlank()) {
-      clientBuilder.defaultHeader("Authorization", "Bearer " + apiKey);
+      clientBuilder.defaultHeader("Authorization", "Bearer " + apiKey.strip());
     }
     this.client = clientBuilder.build();
     this.objectMapper = objectMapper;
-    this.model = model;
+    this.model = model.strip();
+    boolean gemini = "generativelanguage.googleapis.com".equalsIgnoreCase(endpoint.getHost());
+    log.info("Support configuration: gemini={} expectedPath={} model={} credentialsConfigured={}",
+        gemini, "/v1beta/openai/chat/completions".equals(endpoint.getPath()),
+        this.model.matches("gemini-[a-z0-9.-]{1,50}") ? this.model : "other",
+        apiKey != null && !apiKey.isBlank());
     this.orderService = orderService;
     this.trackingService = trackingService;
   }
@@ -84,7 +106,7 @@ public class AiSupportService {
     try {
       for (int round = 0; round < 4; round++) {
         JsonNode response = client.post()
-            .uri("chat/completions")
+            .uri(endpoint)
             .body(chatRequest(messages))
             .retrieve()
             .body(JsonNode.class);
@@ -138,10 +160,31 @@ public class AiSupportService {
       }
     } catch (ResponseStatusException ex) {
       throw ex;
+    } catch (RestClientResponseException ex) {
+      int status = ex.getStatusCode().value();
+      log.warn("Support provider HTTP {} category={}", status, providerCategory(ex));
+      if (status == 429) {
+        throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+            "AI support quota reached. Please try again later.");
+      }
+      if (status == 408 || status == 504) {
+        throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "AI support timed out");
+      }
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+          "AI support is temporarily unavailable");
+    } catch (ResourceAccessException ex) {
+      Throwable cause = ex.getMostSpecificCause();
+      log.warn("Support provider transport failure type={}", cause.getClass().getSimpleName());
+      if (cause instanceof java.net.SocketTimeoutException) {
+        throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "AI support timed out");
+      }
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI support is unreachable");
     } catch (RestClientException ex) {
+      log.warn("Support response decoding failed type={}", ex.getClass().getSimpleName());
       throw new ResponseStatusException(
           HttpStatus.SERVICE_UNAVAILABLE, "AI support is temporarily unavailable");
     } catch (Exception ex) {
+      log.warn("Support tool processing failed type={}", ex.getClass().getSimpleName());
       throw new ResponseStatusException(
           HttpStatus.BAD_GATEWAY, "AI support could not complete the request");
     }
@@ -163,6 +206,24 @@ public class AiSupportService {
           HttpStatus.BAD_GATEWAY, "AI support did not return a grounded answer");
     }
     return new SupportResponse(answer, delayReason, facts);
+  }
+
+  // Only output known categories. Provider bodies can echo credentials or customer prompts.
+  private String providerCategory(RestClientResponseException ex) {
+    String body = ex.getResponseBodyAsString().toLowerCase(java.util.Locale.ROOT);
+    if (body.contains("api_key_invalid") || body.contains("api key not valid")) return "invalid_key";
+    if (body.contains("leaked") || body.contains("api_key_blocked")) return "blocked_key";
+    if (body.contains("api_key_expired")) return "expired_key";
+    if (body.contains("limit: 0")) return "zero_quota";
+    if (body.contains("quota") || body.contains("resource_exhausted")) return "quota";
+    if (body.contains("not found") && body.contains("model")) return "model_not_found";
+    if (body.contains("tool_choice") || body.contains("function calling")) return "tool_configuration";
+    if (body.contains("additionalproperties")) return "tool_schema";
+    if (body.contains("thought_signature") || body.contains("thought signature")) return "thought_signature";
+    if (body.contains("permission_denied")) return "permission_denied";
+    if (body.contains("invalid_argument")) return "invalid_argument";
+    if (body.contains("overloaded")) return "overloaded";
+    return "unclassified";
   }
 
   private Map<String, Object> chatRequest(List<Map<String, Object>> messages) {
