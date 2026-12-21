@@ -115,7 +115,8 @@ public class AiSupportService {
 
     TrackingResponse facts = null;
     DelayReason delayReason = null;
-    String answer = null;
+    boolean asksAboutDelay =
+        request.question().toLowerCase(java.util.Locale.ROOT).matches("(?s).*(why|late|delay).*");
     boolean factsToolCalled = false;
     boolean delayToolCalled = false;
 
@@ -132,7 +133,6 @@ public class AiSupportService {
 
         JsonNode toolCalls = message.path("tool_calls");
         if (!toolCalls.isArray() || toolCalls.isEmpty()) {
-          answer = message.path("content").asText("").trim();
           break;
         }
 
@@ -177,6 +177,7 @@ public class AiSupportService {
                   "content",
                   objectMapper.writeValueAsString(toolResult)));
         }
+        if (factsToolCalled && (!asksAboutDelay || delayToolCalled)) break;
       }
     } catch (ResponseStatusException ex) {
       throw ex;
@@ -214,19 +215,33 @@ public class AiSupportService {
       throw new ResponseStatusException(
           HttpStatus.BAD_GATEWAY, "AI assistant did not retrieve order facts");
     }
-    boolean asksAboutDelay =
-        request.question().toLowerCase(java.util.Locale.ROOT).matches("(?s).*(why|late|delay).*");
     if (asksAboutDelay && !delayToolCalled) {
       throw new ResponseStatusException(
           HttpStatus.BAD_GATEWAY, "AI assistant did not classify the delay");
     }
     if (facts == null) facts = trackingService.getSnapshot(request.orderId());
     if (delayReason == null) delayReason = classifyDelay(facts);
-    if (answer == null || answer.isBlank()) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_GATEWAY, "AI support did not return a grounded answer");
+    // The model selects the tools. Render factual fields ourselves so no generated
+    // text can contradict the status, payment, location or ETA returned by a tool.
+    return new SupportResponse(groundedAnswer(facts, delayReason, asksAboutDelay), delayReason, facts);
+  }
+
+  private String groundedAnswer(TrackingResponse facts, DelayReason reason, boolean asksAboutDelay) {
+    var answer = new StringBuilder("Your order status is ").append(facts.status()).append(". ");
+    if (asksAboutDelay) answer.append(delayEvidence(facts, reason)).append(" ");
+    if (facts.riderId() == null) {
+      answer.append("No rider is assigned. ");
+    } else if (Boolean.TRUE.equals(facts.online()) && facts.lat() != null && facts.lng() != null) {
+      answer.append("Rider location: ").append(facts.lat()).append(", ").append(facts.lng()).append(". ");
+    } else {
+      answer.append("A current rider location is unavailable. ");
     }
-    return new SupportResponse(answer, delayReason, facts);
+    if (facts.etaMinutes() == null) {
+      answer.append("ETA is unavailable.");
+    } else {
+      answer.append("Estimated time remaining: ").append(facts.etaMinutes()).append(" minutes.");
+    }
+    return answer.toString();
   }
 
   // Only output known categories. Provider bodies can echo credentials or customer prompts.

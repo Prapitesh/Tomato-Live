@@ -3,6 +3,7 @@ package live.tomato.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
@@ -91,21 +92,48 @@ class AiSupportServiceTest {
         .andRespond(
             withSuccess(
                 """
-{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"one","type":"function",
+{"choices":[{"message":{"role":"assistant","content":"DELIVERED in 3 minutes","tool_calls":[{"id":"one","type":"function",
 "function":{"name":"get_order_facts","arguments":{"order_id":"%s"}}}]}}]}
 """
                     .formatted(id),
                 MediaType.APPLICATION_JSON));
-    server
-        .expect(requestTo(BASE + "chat/completions"))
-        .andExpect(jsonPath("$.messages[3].tool_call_id").value("one"))
-        .andRespond(
-            withSuccess(
-                """
-                {"choices":[{"message":{"role":"assistant","content":"Your order is PLACED."}}]}
-                """,
-                MediaType.APPLICATION_JSON));
-    assertEquals(OrderStatus.PLACED, service.answer(actor, request).facts().status());
+    var result = service.answer(actor, request);
+    assertEquals(OrderStatus.PLACED, result.facts().status());
+    assertTrue(result.answer().contains("PLACED"));
+    assertTrue(result.answer().contains("ETA is unavailable"));
+    assertFalse(result.answer().contains("DELIVERED"));
+    server.verify();
+  }
+
+  @Test
+  void delayToolProducesEvidenceWithoutTrustingModelText() {
+    when(tracking.getSnapshot(id))
+        .thenReturn(new TrackingResponse(
+            id, OrderStatus.PLACED, false, null, null, null, null, null, 0, null));
+    server.expect(requestTo(BASE + "chat/completions"))
+        .andRespond(withSuccess("""
+            {"choices":[{"message":{"role":"assistant","content":"traffic jam",
+            "tool_calls":[{"id":"one","type":"function","function":{
+            "name":"classify_delay","arguments":{"order_id":"%s"}}}]}}]}
+            """.formatted(id), MediaType.APPLICATION_JSON));
+    var result = service.answer(actor, new SupportRequest(id, "Why is it late?"));
+    assertEquals(live.tomato.enums.DelayReason.AWAITING_PAYMENT, result.delayReason());
+    assertTrue(result.answer().contains("has not been marked as paid"));
+    assertFalse(result.answer().contains("traffic jam"));
+    server.verify();
+  }
+
+  @Test
+  void rejectsModelToolRequestForDifferentOrder() {
+    server.expect(requestTo(BASE + "chat/completions"))
+        .andRespond(withSuccess("""
+            {"choices":[{"message":{"role":"assistant","tool_calls":[
+            {"id":"one","type":"function","function":{
+            "name":"get_order_facts","arguments":{"order_id":"%s"}}}]}}]}
+            """.formatted(UUID.randomUUID()), MediaType.APPLICATION_JSON));
+    assertEquals(HttpStatus.FORBIDDEN,
+        assertThrows(ResponseStatusException.class, () -> service.answer(actor, request))
+            .getStatusCode());
     server.verify();
   }
 

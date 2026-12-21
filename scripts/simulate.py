@@ -57,6 +57,7 @@ with ThreadPoolExecutor(1) as mover,ThreadPoolExecutor(12) as pool:
                     done.add(oid)
             print(len(done),'delivered in',round(time.monotonic()-start,1),'s',flush=True)
         assert done==expected
+        assert time.monotonic()-start <= 120, "Delivery deadline exceeded"
     finally:
         stop.set()
         task.result()

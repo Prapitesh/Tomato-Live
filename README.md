@@ -40,7 +40,7 @@ Use each returned token as Authorization: Bearer TOKEN for its actor. Tokens las
 3. Restaurant POST /api/orders/{id}/status with {"status":"ACCEPTED"}, then READY. The customer may cancel while PLACED. The restaurant or admin can cancel through ACCEPTED. Refunds are outside the prototype.
 4. Rider POST /api/riders/{id}/location with {"lat":17.42,"lng":78.47} every five seconds. GET /api/riders/{id}/offers then POST /api/riders/{id}/offers/{offerId}/accept. The assigned rider posts PICKED_UP then DELIVERED to the status route.
 5. GET /api/orders/{id} shows the order. Customers use GET /api/orders/{id}/track with a bearer token and Accept: text/event-stream. Read tracking events every two seconds. Reconnect after ten minutes.
-6. POST /api/support/ask with {"order_id":"UUID","question":"Why is it late?"}. The AI assistant uses model-selected tool calls: get_order_facts reads the authorized order snapshot from PostgreSQL, and classify_delay returns a rule-based delay classification grounded in that snapshot. The model may only answer from tool results; it cannot access another order.
+6. POST /api/support/ask with {"order_id":"UUID","question":"Why is it late?"}. The AI assistant uses model-selected tool calls: get_order_facts reads the authorized order snapshot from PostgreSQL, and classify_delay returns a rule-based delay classification grounded in that snapshot. The model selects the tools; the application renders status, delay evidence, rider location and ETA directly from the verified results rather than trusting generated prose. Tools cannot access another order.
 
 ## Postman and IntelliJ
 
@@ -56,6 +56,8 @@ Run each Python 3 script against a fresh isolated test database with evaluation 
 - python scripts/test.py checks the lifecycle, concurrent retries, payment errors, access control and SSE.
 - python scripts/race.py inserts synthetic offers to force contention. Point psql at the same disposable database with PGHOST, PGPORT, PGUSER and PGDATABASE. Never run against real orders.
 - python scripts/simulate.py runs 200 orders and 100 moving riders. Add 300 as an argument for the larger run. This local check differs from the evaluator's workload.
+- python scripts/smoke.py checks the public API contract, roles, validation, cancellation, tracking access and location rate limits using synthetic unpaid orders. Set BASE_URL to the service origin; no signing secret is needed.
+- python scripts/bonus.py checks batching, surge and rate limiting on an idle evaluation instance.
 - python scripts/test_ai_support.py checks model-selected support tool calls, grounded order facts and delay classification. It requires Ollama (or another compatible AI endpoint) and EVAL_ENABLED=true.
 
 ## AI usage log

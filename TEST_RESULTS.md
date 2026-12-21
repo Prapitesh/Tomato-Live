@@ -20,7 +20,7 @@ Environment: local Spring Boot instance on port 8081, PostgreSQL database tomato
 - Asked "Where is my order?"; the model invoked get_order_facts and answered with the actual PLACED status. It did not invent a rider location or ETA.
 - Asked "Why is my order late?"; the model invoked classify_delay and returned AWAITING_PAYMENT, consistent with the database's unpaid order state.
 - The service rejects model responses that omit required tool calls and restricts tool access to the authenticated order.
-- Cloud AI connectivity is not yet verified; the hosted service must be configured with a reachable OpenAI-compatible AI endpoint.
+- Cloud AI connectivity was subsequently verified; see hosted checks below.
 
 ## Admin bootstrap validation - 2026-12-21
 
@@ -47,11 +47,19 @@ Environment: local Spring Boot instance on port 8081, PostgreSQL database tomato
 - Blueprint generates JWT and webhook secrets, enables the isolated evaluation actor factory and API docs, keeps admin bootstrap disabled, and prompts for an externally reachable OpenAI-compatible AI endpoint.
 - Changed datasource configuration to accept Render's database host, port, database, username and password properties while retaining the existing DB_URL override and local defaults.
 - Started Spring Boot successfully against the isolated test database using DB_HOST, DB_PORT and DB_NAME instead of DB_URL. Flyway validated schema version 2, Hibernate initialized and Tomcat started.
-- No Render resources were created and no paid services were purchased. Deployment still requires the owner to create/sync the Blueprint and supply AI provider settings.
+- No Render resources were created and no paid services were purchased. The existing Render service was subsequently configured separately; the optional Blueprint is not needed for it.
 ## Java, Postman and database regression checks · 21 December 2026
 
 - Java 21 Maven clean verify passed 19 tests without failures, errors or skips.
-- Newman ran the six groups under Automated checks twice with 80 passing assertions per run. The local HTTP fixture exercised the OpenAI-compatible tool exchange. Live Gemini requires separate verification.
+- Newman ran the six groups under Automated checks twice with 80 passing assertions per run. The local HTTP fixture exercised the OpenAI-compatible tool exchange. Live Gemini was subsequently verified; see hosted checks below.
 - The local service root redirected to Swagger UI. Read-only SQL found two paid deliveries with matching payments and accepted offers, one current rider location and zero queued jobs.
 - The contention test rejected a late acceptance and preserved the last rider slot under parallel requests.
 - A separate local run with 100 moving riders delivered 300 synthetic orders in 14.5 seconds. All 300 had matching payments and accepted offers. There were 100 location rows, zero remaining jobs and zero duplicate accepted offers. The capacity query is a snapshot after completion. See the contention test for concurrent acceptance.
+
+
+## Hosted checks and AI grounding regression - 2026-12-21
+
+- Render deployment of commit 33e504d was live. The synthetic smoke script passed the required OpenAPI paths and /docs, customer order ownership and SSE access, pre-assignment null ETA, unauthenticated and wrong-role access, validation, idempotent retries and conflicts, payment prerequisite, location ownership, per-rider rate limiting, missing-signature rejection and cancellation.
+- The hosted Gemini tool-call test returned actual PLACED facts and AWAITING_PAYMENT for a synthetic unpaid order, with no rider or ETA. This check completed in about 19 seconds.
+- Improved the support service so the provider selects tools but the application renders verified facts. Added regression tests that discard contradictory provider prose and deny cross-order tool access. Maven verify on Java 21 passed 26 tests, zero failures, errors or skips.
+- These hosted checks did not exercise a valid signed payment or the full 300-order load test on the cloud. Earlier local signed-payment and load tests are documented separately.

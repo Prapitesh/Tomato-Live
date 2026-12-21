@@ -12,7 +12,7 @@ def call(path, actor=None, data=None, headers=None, codes=(200,)):
     headers['Content-Type']='application/json'
     raw = json.dumps(data).encode() if data is not None else None
     try:
-        with http.open(urllib.request.Request(base+path,raw,headers),timeout=10) as r:
+        with http.open(urllib.request.Request(base+path,raw,headers),timeout=120 if path.endswith("/support/ask") else 10) as r:
             if path.endswith('/track'):
                 return json.loads(next(line[5:] for line in r if line.startswith(b'data:')))
             code, result = r.status,json.load(r)
