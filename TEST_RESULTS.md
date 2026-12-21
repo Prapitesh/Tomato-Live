@@ -63,3 +63,19 @@ Environment: local Spring Boot instance on port 8081, PostgreSQL database tomato
 - The hosted Gemini tool-call test returned actual PLACED facts and AWAITING_PAYMENT for a synthetic unpaid order, with no rider or ETA. This check completed in about 19 seconds.
 - Improved the support service so the provider selects tools but the application renders verified facts. Added regression tests that discard contradictory provider prose and deny cross-order tool access. Maven verify on Java 21 passed 26 tests, zero failures, errors or skips.
 - These hosted checks did not exercise a valid signed payment or the full 300-order load test on the cloud. Earlier local signed-payment and load tests are documented separately.
+
+
+## Fresh isolated PostgreSQL regression - 2026-12-21
+
+Java 21, disposable PostgreSQL 17 Docker databases, UTC JVM timezone, loopback-only API and temporary test keys. No existing orders or deployment database were modified.
+
+| Check | Observed result |
+| --- | --- |
+| Core lifecycle script | Passed: eight concurrent idempotent creates, ownership, payment gate, forged/replayed signature rejection, asynchronous offer, eight competing accepts, tracking, AI support and delivery. |
+| All bonus checks | Passed: six pings allowed and two limited, independent rider allowance, surge extension to a rider 6.1 km away, shared pickup and ordered drops, all three deliveries completed. |
+| Dispatch race | Passed: two offers competing for one slot, late acceptance rejected and reassigned. |
+| Load simulation | 100 moving riders; 300 deliveries in 17.9 s; exit 0. |
+| PostgreSQL reconciliation | 300 matching payment and assignment records; 100 locations; zero duplicate accepted offers, zero active capacity violations at final snapshot, zero pending dispatch jobs. |
+| Admin and realtime tracking | Passed: invalid admin key rejected, first admin provisioned, duplicate rejected, authorized inspection; rider aged 61 seconds excluded from dispatch and fresh ping restored eligibility; one SSE connection reported movement, changing ETA, offline/null ETA and delivered/zero ETA. |
+
+Admin bootstrap remains disabled on the public service. These local results do not guarantee equivalent throughput on the free Render instance. Test databases and isolated app instances were removed afterward.

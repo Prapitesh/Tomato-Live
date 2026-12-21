@@ -57,6 +57,7 @@ Run each Python 3 script against a fresh isolated test database with evaluation 
 - python scripts/race.py inserts synthetic offers to force contention. Point psql at the same disposable database with PGHOST, PGPORT, PGUSER and PGDATABASE. Never run against real orders.
 - python scripts/simulate.py runs 200 orders and 100 moving riders. Add 300 as an argument for the larger run. This local check differs from the evaluator's workload.
 - python scripts/smoke.py checks the public API contract, roles, validation, cancellation, tracking access and location rate limits using synthetic unpaid orders. Set BASE_URL to the service origin; no signing secret is needed.
+- python scripts/tracking_admin.py checks admin bootstrap, 60-second rider expiry, changing ETA on the same SSE connection and delivered ETA. Run only on a disposable database with psql pointed at that same database and a temporary enabled admin bootstrap.
 - python scripts/bonus.py checks batching, surge and rate limiting on an idle evaluation instance.
 - python scripts/test_ai_support.py checks model-selected support tool calls, grounded order facts and delay classification. It requires Ollama (or another compatible AI endpoint) and EVAL_ENABLED=true.
 
