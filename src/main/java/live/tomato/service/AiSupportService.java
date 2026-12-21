@@ -40,7 +40,8 @@ public class AiSupportService {
       @Value("${tomato.ai.api-key:}") String apiKey,
       OrderService orderService,
       TrackingService trackingService) {
-    var clientBuilder = builder.baseUrl(baseUrl);
+    var normalizedBaseUrl = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
+    var clientBuilder = builder.baseUrl(normalizedBaseUrl);
     if (apiKey != null && !apiKey.isBlank()) {
       clientBuilder.defaultHeader("Authorization", "Bearer " + apiKey);
     }
@@ -83,7 +84,7 @@ public class AiSupportService {
     try {
       for (int round = 0; round < 4; round++) {
         JsonNode response = client.post()
-            .uri("/v1/chat/completions")
+            .uri("chat/completions")
             .body(chatRequest(messages))
             .retrieve()
             .body(JsonNode.class);
