@@ -25,6 +25,13 @@ public class OpenApiConfig {
   OpenApiCustomizer publicEndpointSecurity() {
     return api -> {
       if (api.getPaths() == null) return;
+      api.getPaths().values().forEach(item -> item.readOperations().forEach(op -> {
+        var responses = op.getResponses();
+        if (responses == null) return;
+        for (var error : java.util.Map.of("400", "Invalid request", "401", "Authentication or signature invalid", "403", "Access denied", "404", "Resource not found", "409", "State conflict", "500", "Internal error").entrySet()) {
+          responses.putIfAbsent(error.getKey(), new io.swagger.v3.oas.models.responses.ApiResponse().description(error.getValue()));
+        }
+      }));
       for (String path : java.util.List.of("/api/eval/actors", "/api/payments/webhook")) {
         var item = api.getPaths().get(path);
         if (item != null && item.getPost() != null) {
