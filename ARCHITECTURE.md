@@ -63,3 +63,11 @@ Tracking polls once per watched order every two seconds in one JVM. ETA uses str
 The service checks the caller's order access before invoking the model and checks the requested order ID again before executing every tool call. The model is instructed to answer only from tool output. The application rejects responses that skip the required facts tool, or skip delay classification for a delay question. The model selects and explains the relevant tool use; the delay classification itself remains deterministic and evidence-based.
 
 Local development defaults to Ollama at `http://localhost:11434` with `llama3.2:3b`. A hosted deployment must set `AI_BASE_URL` to a reachable OpenAI-compatible endpoint and configure `AI_MODEL` and `AI_API_KEY` when required. A developer's localhost Ollama instance is not reachable from Render.
+
+## Route planning and demand spikes
+
+The normal search still ranks by shortest pickup distance. If two riders are equally close, a rider with a compatible READY delivery wins the tie. With at least three outstanding dispatch jobs at the same restaurant, including unaccepted offers, a failed 5 km search permits one 8 km search. The threshold is a demo heuristic. It bounds the extra distance and leaves every capacity, freshness and offer check intact.
+
+GET /api/riders/{id}/route reads only that rider's active assignments. RouteService processes older orders first and pairs each with its closest compatible drop at most 1 km away from the same restaurant. Each pair needs at most one remaining pickup. Since the leg between the two drops is the same in either direction, visiting the nearer drop from the shop first minimizes the straight-line distance for that pair. This is a suggested itinerary calculated from current order state. The rider can still accept independently, and the per-order tracking ETA does not model intermediate stops or traffic.
+
+LocationRateLimiter uses a monotonic clock and a sliding 20-second window for each authenticated rider. Per-key atomic updates let unrelated riders proceed concurrently. Up to six timestamps are held per active rider, and a scheduled task evicts idle windows. Limits reset on restart and apply to one application instance. Multiple replicas would need a shared atomic counter or gateway.

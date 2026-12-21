@@ -9,8 +9,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-  @ExceptionHandler(org.springframework.web.context.request.async.AsyncRequestNotUsableException.class)
-  void disconnected(org.springframework.web.context.request.async.AsyncRequestNotUsableException e) {
+  @ExceptionHandler(
+      org.springframework.web.context.request.async.AsyncRequestNotUsableException.class)
+  void disconnected(
+      org.springframework.web.context.request.async.AsyncRequestNotUsableException e) {
     // The client has disconnected; the response cannot be written again.
   }
 
@@ -19,6 +21,7 @@ public class GlobalExceptionHandler {
     if (response.isCommitted()) return null;
     if (e instanceof ResponseStatusException r)
       return ResponseEntity.status(r.getStatusCode())
+          .headers(r.getHeaders())
           .body(Map.of("error", String.valueOf(r.getReason())));
     if (e instanceof ErrorResponse r)
       return ResponseEntity.status(r.getStatusCode()).body(Map.of("error", "Invalid request"));

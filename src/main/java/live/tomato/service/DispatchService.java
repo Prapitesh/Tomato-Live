@@ -28,7 +28,10 @@ public class DispatchService {
     if (job.isEmpty()) return false;
     UUID orderId = job.get();
     offerRepository.expireOffers(orderId);
-    var candidate = actorRepository.findNearestAvailableRider(orderId);
+    var candidate = actorRepository.findNearestAvailableRider(orderId, 5.0);
+    if (candidate.isEmpty() && dispatchJobRepository.isSurging(orderId)) {
+      candidate = actorRepository.findNearestAvailableRider(orderId, 8.0);
+    }
     if (candidate.isEmpty()) dispatchJobRepository.scheduleRetry(orderId);
     else {
       offerRepository.createOffer(orderId, candidate.get());

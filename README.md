@@ -66,3 +66,14 @@ The root-level `render.yaml` defines a Docker web service and a PostgreSQL datab
 The Blueprint uses free plans only and does not create or upgrade any paid resource. Free Render Postgres is limited to 1 GB and expires 30 days after creation; free web services can spin down when idle. Treat this as a short-lived evaluation deployment, not production hosting. If the workspace already has its one allowed free Postgres instance, choose another database plan only after reviewing the cost.
 
 The Blueprint enables the evaluation actor factory and API docs for the isolated evaluation service. It generates JWT and webhook secrets, keeps admin bootstrap disabled, and wires database host/port/name/user/password from Render Postgres. For production, disable the evaluation actor factory and API docs, and implement real user provisioning and payment-provider integration.
+## Bonus features and demo
+
+Use the synthetic actor factory on an idle evaluation system. Run `python scripts/bonus.py` with BASE_URL and WEBHOOK_SECRET set in your local environment. It creates test actors and three mock-paid orders. It should finish with three delivered orders. Use the rider's bearer token for the route API.
+
+| Feature | How to observe it |
+| --- | --- |
+| Two-order batching | GET /api/riders/{id}/route returns a list of active routes. Accept two nearby deliveries from the same shop. Look for `batched: true`, one pickup with both order IDs and two ordered drops. Pickup stops disappear after pickup. Delivered orders disappear from the route. |
+| Surge dispatch | Place a rider 6.1 km from an otherwise idle restaurant. Two waiting orders remain outside its normal 5 km radius. With three waiting orders and no eligible nearby rider, the search reaches 8 km. Capacity and timeout rules still apply. |
+| Location rate limit | Send eight valid pings within 20 seconds as the same rider. The first six succeed, the next two return 429 with Retry-After in seconds. Other riders retain independent allowances. |
+
+AI assistance helped implement the route planner, surge search and rate limit, write their tests and interpret results. Validate the behavior against the code and explain the design choices during the walkthrough.

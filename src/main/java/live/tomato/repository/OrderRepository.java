@@ -3,10 +3,12 @@ package live.tomato.repository;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import live.tomato.entity.Order;
 import live.tomato.enums.OrderStatus;
+import live.tomato.repository.projection.RouteOrder;
 import live.tomato.repository.projection.TrackingSnapshot;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -22,6 +24,18 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
   Optional<Order> findByCustomerIdAndIdemKey(UUID customerId, String idemKey);
 
   long countByRiderIdAndStatusIn(UUID riderId, Collection<OrderStatus> statuses);
+
+  @Query(
+      value =
+          """
+          select o.id as "orderId",o.restaurant_id as "shopId",o.status,
+            s.lat as "pickupLat",s.lng as "pickupLng",c.lat as "dropLat",c.lng as "dropLng"
+          from orders o join actors s on s.id=o.restaurant_id join actors c on c.id=o.customer_id
+          where o.rider_id=:riderId and o.status in ('READY','PICKED_UP')
+          order by o.created_at,o.id
+          """,
+      nativeQuery = true)
+  List<RouteOrder> findRouteOrders(UUID riderId);
 
   // The database decides the winner when identical keys arrive together.
   @Modifying

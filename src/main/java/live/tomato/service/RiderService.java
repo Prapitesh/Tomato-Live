@@ -23,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class RiderService {
+  private final LocationRateLimiter limiter;
   private final RiderLocationRepository riderLocationRepository;
   private final DispatchJobRepository dispatchJobRepository;
   private final OfferRepository offerRepository;
@@ -31,12 +32,14 @@ public class RiderService {
   private final OfferMapper offerMapper;
 
   public RiderService(
+      LocationRateLimiter limiter,
       RiderLocationRepository riderLocationRepository,
       DispatchJobRepository dispatchJobRepository,
       OfferRepository offerRepository,
       ActorRepository actorRepository,
       OrderRepository orderRepository,
       OfferMapper offerMapper) {
+    this.limiter = limiter;
     this.riderLocationRepository = riderLocationRepository;
     this.dispatchJobRepository = dispatchJobRepository;
     this.offerRepository = offerRepository;
@@ -49,6 +52,7 @@ public class RiderService {
   public LocationResponse updateLocation(
       AuthenticatedActor actor, UUID riderId, Position position) {
     actor.requireOwner(Role.RIDER, riderId);
+    limiter.check(riderId);
     riderLocationRepository.upsert(riderId, position.lat(), position.lng());
     return new LocationResponse(true);
   }

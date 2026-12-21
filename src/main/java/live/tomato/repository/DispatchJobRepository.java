@@ -25,6 +25,19 @@ public interface DispatchJobRepository extends JpaRepository<DispatchJob, UUID> 
       nativeQuery = true)
   Optional<UUID> lockJobForOffer(UUID offerId, UUID riderId);
 
+  // Stop after the third waiting order. Outstanding offers still count until accepted.
+  @Query(
+      value =
+          """
+          select count(*)=3 from (
+            select 1 from dispatch_jobs j join orders o on o.id=j.order_id
+            where o.restaurant_id=(select restaurant_id from orders where id=:orderId)
+            limit 3
+          ) waiting
+          """,
+      nativeQuery = true)
+  boolean isSurging(UUID orderId);
+
   @Modifying
   @Query(
       value =

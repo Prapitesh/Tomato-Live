@@ -26,19 +26,24 @@ public interface ActorRepository extends JpaRepository<Actor, UUID> {
           """
           select a.id from orders o join actors shop on shop.id=o.restaurant_id
           join rider_locations loc on point(loc.lng,loc.lat) <@ box(
-              point(shop.lng-0.05/greatest(0.00001,cos(radians(shop.lat))),shop.lat-0.05),
-              point(shop.lng+0.05/greatest(0.00001,cos(radians(shop.lat))),shop.lat+0.05))
+              point(shop.lng-(:radiusKm / 100.0)/greatest(0.00001,cos(radians(shop.lat))),shop.lat-(:radiusKm / 100.0)),
+              point(shop.lng+(:radiusKm / 100.0)/greatest(0.00001,cos(radians(shop.lat))),shop.lat+(:radiusKm / 100.0)))
           join actors a on a.id=loc.rider_id
           where o.id=:orderId and o.status='READY' and o.rider_id is null
             and loc.seen_at>clock_timestamp()-interval '60 seconds'
-            and km(shop.lat,shop.lng,loc.lat,loc.lng)<=5
+            and km(shop.lat,shop.lng,loc.lat,loc.lng)<=:radiusKm
             and (select count(*) from orders x where x.rider_id=a.id and x.status in ('READY','PICKED_UP'))
                + (select count(*) from offers f where f.rider_id=a.id and state='OPEN' and expires_at>now()) < a.capacity
             and not exists(select 1 from offers f where f.order_id=o.id and f.rider_id=a.id
                and f.expires_at>now()-interval '60 seconds')
-          order by km(shop.lat,shop.lng,loc.lat,loc.lng), a.id
+          order by km(shop.lat,shop.lng,loc.lat,loc.lng),
+            exists(select 1 from orders active
+              join actors prior on prior.id=active.customer_id
+              join actors dest on dest.id=o.customer_id
+              where active.rider_id=a.id and active.restaurant_id=shop.id and active.status='READY'
+              and km(prior.lat,prior.lng,dest.lat,dest.lng)<=1) desc, a.id
           limit 1 for update of a skip locked
           """,
       nativeQuery = true)
-  Optional<UUID> findNearestAvailableRider(UUID orderId);
+  Optional<UUID> findNearestAvailableRider(UUID orderId, double radiusKm);
 }
