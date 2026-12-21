@@ -110,6 +110,21 @@ class DispatchBonusTest {
   }
 
   @Test
+  void doesNotOfferWhenRemainingSlotWasReservedAfterRanking() {
+    var jobs = mock(DispatchJobRepository.class);
+    var offers = mock(OfferRepository.class);
+    var actors = mock(ActorRepository.class);
+    var service = new DispatchService(jobs, offers, actors);
+    UUID order = UUID.randomUUID();
+    when(jobs.lockNextDueOrder()).thenReturn(Optional.of(order));
+    when(actors.findNearestAvailableRider(order, 5)).thenReturn(Optional.of(rider));
+    when(actors.hasDispatchSlot(rider)).thenReturn(false);
+    assertTrue(service.processNextOrder());
+    verify(jobs).scheduleRetry(order);
+    verify(offers, never()).createOffer(order, rider);
+  }
+
+  @Test
   void widenOnlyDuringBacklogWithNoNearbyRider() {
     var jobs = mock(DispatchJobRepository.class);
     var offers = mock(OfferRepository.class);
@@ -119,6 +134,7 @@ class DispatchBonusTest {
     when(jobs.lockNextDueOrder()).thenReturn(Optional.of(order));
     when(jobs.isSurging(order)).thenReturn(false, true);
     when(actors.findNearestAvailableRider(order, 8)).thenReturn(Optional.of(rider));
+    when(actors.hasDispatchSlot(rider)).thenReturn(true);
     service.processNextOrder();
     verify(jobs).scheduleRetry(order);
     verify(actors, never()).findNearestAvailableRider(order, 8);

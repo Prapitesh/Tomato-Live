@@ -46,4 +46,19 @@ public interface ActorRepository extends JpaRepository<Actor, UUID> {
           """,
       nativeQuery = true)
   Optional<UUID> findNearestAvailableRider(UUID orderId, double radiusKm);
+
+  // Called after findNearestAvailableRider has acquired the rider row lock.
+  // A new READ COMMITTED statement sees reservations committed since the ranking snapshot.
+  @Query(
+      value =
+          """
+          select exists(select 1 from actors a join rider_locations loc on loc.rider_id=a.id
+            where a.id=:riderId and loc.seen_at>clock_timestamp()-interval '60 seconds'
+              and (select count(*) from orders o where o.rider_id=a.id
+                   and o.status in ('READY','PICKED_UP'))
+                + (select count(*) from offers f where f.rider_id=a.id
+                   and f.state='OPEN' and f.expires_at>clock_timestamp()) < a.capacity)
+          """,
+      nativeQuery = true)
+  boolean hasDispatchSlot(UUID riderId);
 }

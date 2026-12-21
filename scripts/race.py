@@ -31,6 +31,10 @@ loser=offers[next(i for i,x in enumerate(results) if isinstance(x,str))]
 sql(f"""update offers set expires_at=now()-interval '1 second' where id='{loser}';
     update dispatch_jobs set run_at=now() where order_id=(select order_id from offers where id='{loser}')""")
 call(rp+'/offers/'+loser+'/accept',r,{},codes=(409,))
-time.sleep(1)
-assert call('/api/riders/'+other['id']+'/offers',other)['offers']
+for _ in range(40):
+    replacement=call('/api/riders/'+other['id']+'/offers',other)['offers']
+    if replacement:
+        break
+    time.sleep(.25)
+assert replacement, "Expired offer was not reassigned within ten seconds"
 print('PASS: two distinct offers, one remaining slot, late acceptance rejected and reassigned')

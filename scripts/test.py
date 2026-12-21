@@ -2,7 +2,7 @@
 import os, time, uuid, hmac, json, urllib.request, urllib.error
 from concurrent.futures import ThreadPoolExecutor
 
-base = os.getenv('BASE_URL','http://127.0.0.1:8080')
+base = os.getenv('BASE_URL','http://127.0.0.1:8080').rstrip('/')
 http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 def call(path, actor=None, data=None, headers=None, codes=(200,)):
@@ -21,14 +21,22 @@ def call(path, actor=None, data=None, headers=None, codes=(200,)):
     assert code in codes,(path,code,result)
     return result
 
+def require_webhook_secret():
+    value = os.getenv('WEBHOOK_SECRET')
+    if not value or not value.strip():
+        raise SystemExit('Missing WEBHOOK_SECRET. Configure the mock evaluation signing value before running this test.')
+    return value
+
+
 def pay(order, bad=False, codes=(200,)):
     event={'id':order,'type':'payment.succeeded','data':{'order_id':order,'amount':250}}
     t=str(int(time.time()))
-    key=b'bad' if bad else os.environ['WEBHOOK_SECRET'].encode()
+    key=b'bad' if bad else require_webhook_secret().encode()
     sig=hmac.digest(key,(t+'.'+json.dumps(event)).encode(),'sha256').hex()
     call('/api/payments/webhook',data=event,headers={'X-Signature':f't={t},v1={sig}'},codes=codes)
 
 if __name__=='__main__':
+    require_webhook_secret()
     near=dict(lat=17.4,lng=78.5)
     actors=call('/api/eval/actors',data=dict(riders=1,restaurants=1,customers=2,near=near,rider_capacity=1))
     r,s,c=actors['riders'][0],actors['restaurants'][0],actors['customers'][0]

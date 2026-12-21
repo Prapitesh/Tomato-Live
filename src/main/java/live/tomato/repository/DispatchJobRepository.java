@@ -9,10 +9,32 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface DispatchJobRepository extends JpaRepository<DispatchJob, UUID> {
 
+  // Park jobs with no fresh, available rider within the maximum search radius. Expired open
+  // offers still get a cleanup turn even when all nearby riders have gone offline.
   @Query(
       value =
-          "select order_id from dispatch_jobs where run_at<=now() order by run_at limit 1 for"
-              + " update skip locked",
+          """
+          select j.order_id from dispatch_jobs j
+          join orders o on o.id=j.order_id
+          join actors shop on shop.id=o.restaurant_id
+          where j.run_at<=now() and (
+            exists(select 1 from offers f where f.order_id=j.order_id
+                   and f.state='OPEN' and f.expires_at<=clock_timestamp())
+            or exists(select 1 from rider_locations loc join actors r on r.id=loc.rider_id
+                      where loc.seen_at>clock_timestamp()-interval '60 seconds'
+                        and (select count(*) from orders assigned where assigned.rider_id=r.id
+                             and assigned.status in ('READY','PICKED_UP'))
+                          + (select count(*) from offers reserved where reserved.rider_id=r.id
+                             and reserved.state='OPEN' and reserved.expires_at>clock_timestamp()) < r.capacity
+                        and not exists(select 1 from offers recent where recent.order_id=j.order_id
+                             and recent.rider_id=r.id and recent.expires_at>now()-interval '60 seconds')
+                        and point(loc.lng,loc.lat) <@ box(
+                          point(shop.lng-(8.0/100.0)/greatest(0.00001,cos(radians(shop.lat))),shop.lat-8.0/100.0),
+                          point(shop.lng+(8.0/100.0)/greatest(0.00001,cos(radians(shop.lat))),shop.lat+8.0/100.0))
+                        and km(shop.lat,shop.lng,loc.lat,loc.lng)<=8.0)
+          )
+          order by j.run_at,j.order_id limit 1 for update of j skip locked
+          """,
       nativeQuery = true)
   Optional<UUID> lockNextDueOrder();
 

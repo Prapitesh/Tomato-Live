@@ -32,7 +32,8 @@ public class DispatchService {
     if (candidate.isEmpty() && dispatchJobRepository.isSurging(orderId)) {
       candidate = actorRepository.findNearestAvailableRider(orderId, 8.0);
     }
-    if (candidate.isEmpty()) dispatchJobRepository.scheduleRetry(orderId);
+    if (candidate.isEmpty() || !actorRepository.hasDispatchSlot(candidate.get()))
+      dispatchJobRepository.scheduleRetry(orderId);
     else {
       offerRepository.createOffer(orderId, candidate.get());
       dispatchJobRepository.scheduleExpiry(orderId);

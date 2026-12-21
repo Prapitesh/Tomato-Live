@@ -1,63 +1,138 @@
-"""Use a fresh test DB. python scripts/simulate.py [order count]"""
-import sys,time,threading,math
+"""Synthetic 100-rider simulator. Use an idle evaluation DB; deadline is 120 seconds."""
+import math
+import random
+import sys
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
-from test import call,pay
+from test import call, pay, require_webhook_secret
 
-n=int(sys.argv[1]) if len(sys.argv)>1 else 200
-a=call('/api/eval/actors',data=dict(riders=100,customers=10,restaurants=1,
-       near=dict(lat=17.42,lng=78.47),rider_capacity=2))
-s=a['restaurants'][0]
-start=time.monotonic()
-stop=threading.Event()
 
-def ping(i):
-    r=a['riders'][i]
-    angle=i+time.monotonic()/10
-    call('/api/riders/'+r['id']+'/location',r,
-         dict(lat=17.42+.002*math.sin(angle),lng=78.47+.002*math.cos(angle)))
+def main():
+    require_webhook_secret()
+    n = int(sys.argv[1]) if len(sys.argv) > 1 else 200
+    if n <= 0:
+        raise SystemExit("Order count must be positive.")
 
-def move():
-    with ThreadPoolExecutor(8) as pool:
-        while not stop.is_set():
-            tick=time.monotonic()
-            list(pool.map(ping,range(100)))
-            stop.wait(max(0,5+tick-time.monotonic()))
+    # Isolate repeat runs spatially, including unfinished fixtures from older runs.
+    # These are arbitrary synthetic coordinates, not a real user's location.
+    rng = random.SystemRandom()
+    near = dict(lat=round(rng.uniform(10, 30), 5), lng=round(rng.uniform(73, 87), 5))
+    print("Synthetic test zone:", near, flush=True)
+    actors = call("/api/eval/actors", data=dict(riders=100, customers=10,
+                  restaurants=1, near=near, rider_capacity=2))
+    riders = actors["riders"]
+    restaurant = actors["restaurants"][0]
+    stop = threading.Event()
+    lock = threading.Lock()
+    created = set()
+    ready = set()
+    delivered = {}
+    rejected = 0
 
-def place(i):
-    time.sleep(max(0,start+i*0.04-time.monotonic()))
-    c=a['customers'][i%10]
-    oid=call('/api/orders',c,dict(restaurant_id=s['id'],total=250),{'Idempotency-Key':str(i)})['id']
-    pay(oid)
-    for status in ['ACCEPTED','READY']:
-        call('/api/orders/'+oid+'/status',s,dict(status=status))
-    return oid
+    def ping(i):
+        rider = riders[i]
+        angle = i + time.monotonic() / 10
+        call("/api/riders/" + rider["id"] + "/location", rider,
+             dict(lat=near["lat"] + .002 * math.sin(angle),
+                  lng=near["lng"] + .002 * math.cos(angle)))
 
-def deliver(r):
-    rp='/api/riders/'+r['id']+'/offers'
-    batch=call(rp,r)['offers']
-    assert len(batch)<=2
-    for f in batch:
-        call(rp+'/'+f['offer_id']+'/accept',r,{})
-    for f in batch:
-        for status in ['PICKED_UP','DELIVERED']:
-            call('/api/orders/'+f['order_id']+'/status',r,dict(status=status))
-    return [f['order_id'] for f in batch]
+    # Provision and seed rider positions before starting the order arrival clock.
+    setup = time.monotonic()
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        list(pool.map(ping, range(100)))
+    print("100 riders online; initial pings in", round(time.monotonic() - setup, 1), "s", flush=True)
+    start = time.monotonic()
+    deadline = start + 120
 
-with ThreadPoolExecutor(1) as mover,ThreadPoolExecutor(12) as pool:
-    task=mover.submit(move)
-    try:
-        expected=set(pool.map(place,range(n)))
-        assert len(expected)==n
-        done=set()
-        while done!=expected and time.monotonic()-start<120:
-            time.sleep(.15)
-            for batch in pool.map(deliver,a['riders']):
-                for oid in batch:
-                    assert oid in expected and oid not in done
-                    done.add(oid)
-            print(len(done),'delivered in',round(time.monotonic()-start,1),'s',flush=True)
-        assert done==expected
-        assert time.monotonic()-start <= 120, "Delivery deadline exceeded"
-    finally:
-        stop.set()
-        task.result()
+    def move():
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            stop.wait(5)
+            while not stop.is_set():
+                tick = time.monotonic()
+                list(pool.map(ping, range(100)))
+                stop.wait(max(0.05, 5 + tick - time.monotonic()))
+
+    def place(i):
+        if stop.wait(max(0, start+i*.04-time.monotonic())) or time.monotonic() >= deadline:
+            return
+        customer = actors["customers"][i % 10]
+        oid = call("/api/orders", customer,
+                   dict(restaurant_id=restaurant["id"], total=250),
+                   {"Idempotency-Key": str(i)})["id"]
+        with lock:
+            assert oid not in created, "Duplicate order ID"
+            created.add(oid)
+        pay(oid)
+        for status in ("ACCEPTED", "READY"):
+            call("/api/orders/" + oid + "/status", restaurant, dict(status=status))
+        with lock:
+            ready.add(oid)
+
+    def deliver(rider):
+        nonlocal rejected
+        if stop.is_set():
+            return
+        rp = "/api/riders/" + rider["id"] + "/offers"
+        batch = call(rp, rider)["offers"]
+        assert len(batch) <= 2, "Rider received over-capacity offers"
+        for offer in batch:
+            oid = offer["order_id"]
+            with lock:
+                assert oid in created, "Another test's order appeared; use an idle evaluation zone"
+                assert oid not in delivered, "Delivered order was offered again"
+            # An offer can expire between GET and POST. Rejection is legal; never
+            # count it as an accepted assignment or completed delivery.
+            assignment = call(rp + "/" + offer["offer_id"] + "/accept", rider, {}, codes=(200, 409))
+            if isinstance(assignment, str):
+                with lock:
+                    rejected += 1
+                continue
+            assert assignment["order_id"] == oid and assignment["rider_id"] == rider["id"]
+            for status in ("PICKED_UP", "DELIVERED"):
+                response = call("/api/orders/" + oid + "/status", rider, dict(status=status))
+                assert response["status"] == status
+            with lock:
+                assert oid not in delivered, "Duplicate successful delivery"
+                delivered[oid] = time.monotonic()
+
+    def dispatch():
+        with ThreadPoolExecutor(max_workers=24) as pool:
+            # Continuously consume offers while the placement pool is still working.
+            while not stop.is_set():
+                list(pool.map(deliver, riders))
+                stop.wait(.15)
+
+    with ThreadPoolExecutor(max_workers=2) as workers, ThreadPoolExecutor(max_workers=16) as placement:
+        moving = workers.submit(move)
+        dispatching = workers.submit(dispatch)
+        placements = [placement.submit(place, i) for i in range(n)]
+        try:
+            while True:
+                for task in [moving, dispatching, *placements]:
+                    if task.done():
+                        task.result()
+                with lock:
+                    counts = (len(created), len(ready), len(delivered), rejected)
+                    complete = len(delivered) == n and len(ready) == n
+                    last_delivery = max(delivered.values(), default=start)
+                elapsed = time.monotonic() - start
+                print(f"{counts[0]} created, {counts[1]} ready, {counts[2]} delivered; "
+                      f"{counts[3]} rejected accepts; {elapsed:.1f} s", flush=True)
+                if complete:
+                    assert last_delivery <= deadline, "Delivery deadline exceeded"
+                    print(f"PASS: {n} unique deliveries in {last_delivery-start:.1f} s", flush=True)
+                    break
+                if elapsed >= 120:
+                    raise AssertionError(f"120-second deadline exceeded: {counts[2]}/{n} delivered")
+                stop.wait(1)
+        finally:
+            stop.set()
+            for task in placements:
+                task.cancel()
+            moving.result()
+            dispatching.result()
+
+
+if __name__ == "__main__":
+    main()

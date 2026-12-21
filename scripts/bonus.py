@@ -12,7 +12,9 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 base = os.getenv("BASE_URL", "http://127.0.0.1:8080").rstrip("/")
-secret = os.environ["WEBHOOK_SECRET"].encode()
+from test import require_webhook_secret
+
+secret = require_webhook_secret().encode()
 shop = {"lat": 17.32, "lng": 78.55}
 
 
