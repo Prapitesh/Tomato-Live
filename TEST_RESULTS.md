@@ -48,3 +48,10 @@ Environment: local Spring Boot instance on port 8081, PostgreSQL database tomato
 - Changed datasource configuration to accept Render's database host, port, database, username and password properties while retaining the existing DB_URL override and local defaults.
 - Started Spring Boot successfully against the isolated test database using DB_HOST, DB_PORT and DB_NAME instead of DB_URL. Flyway validated schema version 2, Hibernate initialized and Tomcat started.
 - No Render resources were created and no paid services were purchased. Deployment still requires the owner to create/sync the Blueprint and supply AI provider settings.
+## Java, Postman and database regression checks · 21 December 2026
+
+- Java 21 Maven clean verify passed 19 tests without failures, errors or skips.
+- Newman ran the six groups under Automated checks twice with 80 passing assertions per run. The local HTTP fixture exercised the OpenAI-compatible tool exchange. Live Gemini requires separate verification.
+- The local service root redirected to Swagger UI. Read-only SQL found two paid deliveries with matching payments and accepted offers, one current rider location and zero queued jobs.
+- The contention test rejected a late acceptance and preserved the last rider slot under parallel requests.
+- A separate local run with 100 moving riders delivered 300 synthetic orders in 14.5 seconds. All 300 had matching payments and accepted offers. There were 100 location rows, zero remaining jobs and zero duplicate accepted offers. The capacity query is a snapshot after completion. See the contention test for concurrent acceptance.

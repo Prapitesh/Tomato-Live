@@ -7,7 +7,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 @SpringBootApplication
 public class TomatoApplication {
-    public static void main(String[] args) {
-        SpringApplication.run(TomatoApplication.class, args);
-    }
+  public static void main(String[] args) {
+    SpringApplication.run(TomatoApplication.class, args);
+  }
 }

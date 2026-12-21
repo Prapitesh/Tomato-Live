@@ -47,10 +47,14 @@ public class TrackingService {
                   return group.isEmpty() ? null : group;
                 }));
     stream.onTimeout(stream::complete);
-    stream.onError(error -> streams.computeIfPresent(id, (key, group) -> {
-      group.remove(stream);
-      return group.isEmpty() ? null : group;
-    }));
+    stream.onError(
+        error ->
+            streams.computeIfPresent(
+                id,
+                (key, group) -> {
+                  group.remove(stream);
+                  return group.isEmpty() ? null : group;
+                }));
     return stream;
   }
 
@@ -66,10 +70,12 @@ public class TrackingService {
             try {
               stream.send(SseEmitter.event().name("tracking").data(data));
             } catch (java.io.IOException | IllegalStateException ex) {
-              streams.computeIfPresent(id, (key, current) -> {
-                current.remove(stream);
-                return current.isEmpty() ? null : current;
-              });
+              streams.computeIfPresent(
+                  id,
+                  (key, current) -> {
+                    current.remove(stream);
+                    return current.isEmpty() ? null : current;
+                  });
             }
           }
         });

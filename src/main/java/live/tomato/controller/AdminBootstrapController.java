@@ -19,8 +19,7 @@ public class AdminBootstrapController {
   }
 
   @PostMapping("/bootstrap")
-  public ActorResponse bootstrap(
-      @RequestHeader("X-Admin-Bootstrap-Key") String bootstrapKey) {
+  public ActorResponse bootstrap(@RequestHeader("X-Admin-Bootstrap-Key") String bootstrapKey) {
     return bootstrapService.createFirstAdmin(bootstrapKey);
   }
 }

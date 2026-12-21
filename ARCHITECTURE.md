@@ -62,7 +62,7 @@ Tracking polls once per watched order every two seconds in one JVM. ETA uses str
 
 The service checks the caller's order access before invoking the model and checks the requested order ID again before executing every tool call. The model is instructed to answer only from tool output. The application rejects responses that skip the required facts tool, or skip delay classification for a delay question. The model selects and explains the relevant tool use; the delay classification itself remains deterministic and evidence-based.
 
-Local development defaults to Ollama at `http://localhost:11434` with `llama3.2:3b`. A hosted deployment must set `AI_BASE_URL` to a reachable OpenAI-compatible endpoint and configure `AI_MODEL` and `AI_API_KEY` when required. A developer's localhost Ollama instance is not reachable from Render.
+Local development defaults to Ollama at `http://localhost:11434/v1/` with `llama3.2:3b`. A hosted deployment must set `AI_BASE_URL` to a reachable OpenAI-compatible endpoint and configure `AI_MODEL` and `AI_API_KEY` when required. A developer's localhost Ollama instance is not reachable from Render.
 
 ## Route planning and demand spikes
 

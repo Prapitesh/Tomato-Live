@@ -33,8 +33,7 @@ public class LocationRateLimiter {
           while (!times.isEmpty() && now - times.getFirst() >= WINDOW) times.removeFirst();
           if (times.size() == LIMIT) {
             long remaining = WINDOW - (now - times.getFirst());
-            throw new LocationLimitException(
-                1 + (remaining - 1) / 1_000_000_000L);
+            throw new LocationLimitException(1 + (remaining - 1) / 1_000_000_000L);
           }
           times.addLast(now);
           return times;

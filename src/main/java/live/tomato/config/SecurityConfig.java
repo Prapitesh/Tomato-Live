@@ -43,6 +43,7 @@ public class SecurityConfig {
                 a.dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC)
                     .permitAll()
                     .requestMatchers(
+                        "/",
                         "/docs",
                         "/swagger-ui/**",
                         "/v3/api-docs/**",

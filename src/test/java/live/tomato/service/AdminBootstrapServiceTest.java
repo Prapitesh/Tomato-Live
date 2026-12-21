@@ -48,8 +48,9 @@ class AdminBootstrapServiceTest {
 
   @Test
   void rejectsWrongSecretBeforeTouchingDatabase() {
-    var error = assertThrows(
-        ResponseStatusException.class, () -> service.createFirstAdmin("incorrect-secret"));
+    var error =
+        assertThrows(
+            ResponseStatusException.class, () -> service.createFirstAdmin("incorrect-secret"));
 
     assertEquals(HttpStatus.UNAUTHORIZED, error.getStatusCode());
     verify(actorRepository, never()).lockAdminBootstrap();
@@ -60,8 +61,7 @@ class AdminBootstrapServiceTest {
   void refusesToCreateASecondAdmin() {
     when(actorRepository.adminExists()).thenReturn(true);
 
-    var error = assertThrows(
-        ResponseStatusException.class, () -> service.createFirstAdmin(SECRET));
+    var error = assertThrows(ResponseStatusException.class, () -> service.createFirstAdmin(SECRET));
 
     assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
     verify(actorRepository).lockAdminBootstrap();
@@ -73,8 +73,9 @@ class AdminBootstrapServiceTest {
   void refusesWeakConfiguredSecret() {
     var weakService = new AdminBootstrapService(actorRepository, tokenProvider, "too-short");
 
-    var error = assertThrows(
-        ResponseStatusException.class, () -> weakService.createFirstAdmin("too-short"));
+    var error =
+        assertThrows(
+            ResponseStatusException.class, () -> weakService.createFirstAdmin("too-short"));
 
     assertEquals(HttpStatus.UNAUTHORIZED, error.getStatusCode());
     verify(actorRepository, never()).lockAdminBootstrap();

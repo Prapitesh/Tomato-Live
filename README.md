@@ -2,6 +2,10 @@
 
 A Java 21 and Spring Data JPA backend for one city's restaurant orders. Start with an unpaid order and follow its ID through payment, kitchen acceptance, dispatch, pickup and delivery.
 
+[Live API](https://tomato-live-api-ul27.onrender.com) · [Swagger UI](https://tomato-live-api-ul27.onrender.com/swagger-ui/index.html) · [OpenAPI](https://tomato-live-api-ul27.onrender.com/v3/api-docs)
+
+The service root redirects to the API docs. Automated clients should append paths such as `/api/orders` to the service origin. The free instance may take time to wake up.
+
 ## Local setup
 
 Open pom.xml as a Maven project in IntelliJ. Install JDK 21, Maven and PostgreSQL. Ensure Ollama is running locally and has the `llama3.2:3b` model available:
@@ -38,6 +42,13 @@ Use each returned token as Authorization: Bearer TOKEN for its actor. Tokens las
 5. GET /api/orders/{id} shows the order. Customers use GET /api/orders/{id}/track with a bearer token and Accept: text/event-stream. Read tracking events every two seconds. Reconnect after ten minutes.
 6. POST /api/support/ask with {"order_id":"UUID","question":"Why is it late?"}. The AI assistant uses model-selected tool calls: get_order_facts reads the authorized order snapshot from PostgreSQL, and classify_delay returns a rule-based delay classification grounded in that snapshot. The model may only answer from tool results; it cannot access another order.
 
+## Postman and IntelliJ
+
+1. Select Java 21 for the project and Maven runner. Import `pom.xml` and run `mvn clean verify`. Run `live.tomato.TomatoApplication` with local database settings, `EVAL_ENABLED=true` and private environment variables from the setup section. For the two support checks, start the model first.
+2. Import [the collection](postman/TomatoLive.postman_collection.json). The default `baseUrl` is `http://127.0.0.1:8080`. Use the port of the application you started. Set `webhookSecret` privately in the local Postman environment to the same test value configured on that instance. Keep credentials out of the collection and exports.
+3. Run **Automated checks** once in folder order. Run-scoped variables carry tokens and IDs between the six groups. The offer requests poll while the worker runs. Use an idle synthetic database so other riders cannot claim the test orders.
+4. Inspect [the SQL checks](scripts/check.sql) in pgAdmin connected to the same database. The duplicate offer and capacity queries should both return zero rows. Use **Live stream** separately because an SSE connection stays open.
+
 ## Tests
 
 Run each Python 3 script against a fresh isolated test database with evaluation enabled. Set BASE_URL and the same WEBHOOK_SECRET as the server. Use manual environment setup for these tests because the quick-start script generates a private temporary secret.
@@ -51,21 +62,18 @@ Run each Python 3 script against a fresh isolated test database with evaluation 
 
 AI assistance migrated persistence to six Spring Data JPA repositories and mapped the existing PostgreSQL tables. AI assistance produced the initial schema, Java services, setup script, tests and documentation. The generated implementation was compiled and exercised against PostgreSQL. A repeat test with old nearby riders demonstrated why the simulator needs isolated fixtures. The support endpoint now uses an OpenAI-compatible chat-completions API with model-selected tool calls, configured by AI_BASE_URL, AI_MODEL and optional AI_API_KEY. Before submission, personally review the code, rerun the tests and record any changes and unresolved issues.
 
+AI assistance also helped debug the provider path and timeout handling, format Java and Maven files, organize the Postman collection and run synthetic tests.
+
 ## Deployment
 
-Build with Docker or Java 21. On Render create a Docker web service and a PostgreSQL database. Set DB_URL to a JDBC PostgreSQL URL, DB_USER, DB_PASSWORD, JWT_SECRET (at least 32 bytes), WEBHOOK_SECRET, EVAL_ENABLED=false, DOCS_ENABLED=false, AI_BASE_URL, AI_MODEL and AI_API_KEY if required by the selected model provider. Use HTTPS at the hosting edge. The deployed app must be able to reach the configured AI endpoint; localhost Ollama on your development computer is not reachable from Render. Enable evaluation only in the isolated evaluation deployment. Never commit real credentials. The one-time admin bootstrap is implemented for controlled provisioning. Production customer/rider login, payment-provider integration and real-order safeguards must still be configured before serving real customers.
+The existing deployment uses the Dockerfile on Render Free, Neon PostgreSQL and Gemini via its OpenAI-compatible endpoint. Keep the service connected to `main`. Reuse the existing database. Keep the JDBC credentials, signing keys and provider key in Render settings. Set `AI_BASE_URL` to `https://generativelanguage.googleapis.com/v1beta/openai/` and use a supported tool-calling model. The application appends `chat/completions`.
+
+Evaluation requires public docs, the actor factory and the prescribed mock webhook signing configuration. Use only synthetic data. Disable evaluation before production use. The optional render.yaml provisions separate resources and is unnecessary for this deployment.
 
 ## Admin provisioning
 
 The evaluator's actor factory intentionally creates only customer, restaurant and rider test identities. To provision the first admin, set `ADMIN_BOOTSTRAP_ENABLED=true` and provide a unique `ADMIN_BOOTSTRAP_SECRET` of at least 32 characters. Call `POST /api/admin/bootstrap` with the `X-Admin-Bootstrap-Key` header. The endpoint creates only the first admin and returns a 24-hour JWT. Immediately set `ADMIN_BOOTSTRAP_ENABLED=false` after provisioning. The database's partial unique index prevents a second bootstrap admin. Never put the bootstrap secret in Git or a public request log.
 
-### Render Blueprint
-
-The root-level `render.yaml` defines a Docker web service and a PostgreSQL database in Singapore. In the Render Dashboard choose **New → Blueprint**, connect this repository on `main`, and review the resources before selecting Deploy. Render prompts for `AI_BASE_URL`, `AI_MODEL` and `AI_API_KEY`; use an OpenAI-compatible provider reachable from Render. Do not use `localhost` for a hosted AI endpoint.
-
-The Blueprint uses free plans only and does not create or upgrade any paid resource. Free Render Postgres is limited to 1 GB and expires 30 days after creation; free web services can spin down when idle. Treat this as a short-lived evaluation deployment, not production hosting. If the workspace already has its one allowed free Postgres instance, choose another database plan only after reviewing the cost.
-
-The Blueprint enables the evaluation actor factory and API docs for the isolated evaluation service. It generates JWT and webhook secrets, keeps admin bootstrap disabled, and wires database host/port/name/user/password from Render Postgres. For production, disable the evaluation actor factory and API docs, and implement real user provisioning and payment-provider integration.
 ## Bonus features and demo
 
 Use the synthetic actor factory on an idle evaluation system. Run `python scripts/bonus.py` with BASE_URL and WEBHOOK_SECRET set in your local environment. It creates test actors and three mock-paid orders. It should finish with three delivered orders. Use the rider's bearer token for the route API.
