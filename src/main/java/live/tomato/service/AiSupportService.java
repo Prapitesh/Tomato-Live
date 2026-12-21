@@ -122,8 +122,7 @@ public class AiSupportService {
 
     try {
       for (int round = 0; round < 4; round++) {
-        JsonNode response =
-            client.post().uri(endpoint).body(chatRequest(messages)).retrieve().body(JsonNode.class);
+        JsonNode response = requestChat(messages);
 
         JsonNode message =
             response == null ? null : response.path("choices").path(0).path("message");
@@ -242,6 +241,25 @@ public class AiSupportService {
       answer.append("Estimated time remaining: ").append(facts.etaMinutes()).append(" minutes.");
     }
     return answer.toString();
+  }
+
+  // Tool selection is a read-only provider operation. Retry one explicit transient
+  // gateway/unavailable response; never retry rate limits, authentication or timeouts.
+  private JsonNode requestChat(List<Map<String, Object>> messages) {
+    try {
+      return client.post().uri(endpoint).body(chatRequest(messages)).retrieve().body(JsonNode.class);
+    } catch (RestClientResponseException ex) {
+      int status = ex.getStatusCode().value();
+      if (status != 502 && status != 503) throw ex;
+      log.warn("Support provider HTTP {}; retrying once", status);
+      try {
+        Thread.sleep(400);
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+        throw ex;
+      }
+      return client.post().uri(endpoint).body(chatRequest(messages)).retrieve().body(JsonNode.class);
+    }
   }
 
   // Only output known categories. Provider bodies can echo credentials or customer prompts.

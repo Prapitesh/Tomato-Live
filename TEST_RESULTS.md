@@ -79,3 +79,12 @@ Java 21, disposable PostgreSQL 17 Docker databases, UTC JVM timezone, loopback-o
 | Admin and realtime tracking | Passed: invalid admin key rejected, first admin provisioned, duplicate rejected, authorized inspection; rider aged 61 seconds excluded from dispatch and fresh ping restored eligibility; one SSE connection reported movement, changing ETA, offline/null ETA and delivered/zero ETA. |
 
 Admin bootstrap remains disabled on the public service. These local results do not guarantee equivalent throughput on the free Render instance. Test databases and isolated app instances were removed afterward.
+
+
+## Hosted deployment e1d9b4f
+
+- Render reported the deployment live; GitHub Java CI succeeded.
+- Hosted smoke check passed the contract, SSE authorization and pre-assignment ETA, role and validation errors, idempotency/payment gate, location rate limiting, missing-signature rejection and cancellation.
+- Gemini returned HTTP 503 on the first hosted check. Repeating the check succeeded with PLACED facts, no rider or ETA, and AWAITING_PAYMENT for the synthetic unpaid order.
+- Successful signed payments, dispatch load and batching were tested on isolated local PostgreSQL, not on this hosted instance.
+- Added a bounded transient HTTP 502/503 retry to the AI tool-selection call, with recovery and persistent-failure tests. Java 21 Maven verify: 28 tests, zero failures, errors or skips.

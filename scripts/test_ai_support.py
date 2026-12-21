@@ -42,30 +42,39 @@ def main():
     )
     assert order["status"] == "PLACED" and order["paid"] is False
 
-    where = request(
-        "/api/support/ask",
-        "POST",
-        {"order_id": order["id"], "question": "Where is my order?"},
-        auth,
-    )
-    assert where["facts"]["id"] == order["id"]
-    assert where["facts"]["status"] == "PLACED"
-    assert where["facts"]["lat"] is None
-    assert where["facts"]["eta_minutes"] is None
+    try:
+        where = request(
+            "/api/support/ask",
+            "POST",
+            {"order_id": order["id"], "question": "Where is my order?"},
+            auth,
+        )
+        assert where["facts"]["id"] == order["id"]
+        assert where["facts"]["status"] == "PLACED"
+        assert where["facts"]["lat"] is None
+        assert where["facts"]["eta_minutes"] is None
 
-    why = request(
-        "/api/support/ask",
-        "POST",
-        {"order_id": order["id"], "question": "Why is my order late?"},
-        auth,
-    )
-    assert why["facts"]["id"] == order["id"]
-    assert why["delay_reason"] == "AWAITING_PAYMENT"
-    print("AI support tool-call checks passed.")
-    print("Order:", order["id"])
-    print("Where:", where["answer"])
-    print("Why:", why["answer"])
-    print("Delay classification:", why["delay_reason"])
+        why = request(
+            "/api/support/ask",
+            "POST",
+            {"order_id": order["id"], "question": "Why is my order late?"},
+            auth,
+        )
+        assert why["facts"]["id"] == order["id"]
+        assert why["delay_reason"] == "AWAITING_PAYMENT"
+        print("AI support tool-call checks passed.")
+        print("Order:", order["id"])
+        print("Where:", where["answer"])
+        print("Why:", why["answer"])
+        print("Delay classification:", why["delay_reason"])
+    finally:
+        cancelled = request(
+            "/api/orders/" + order["id"] + "/status",
+            "POST",
+            {"status": "CANCELLED"},
+            auth,
+        )
+        assert cancelled["status"] == "CANCELLED"
 
 
 if __name__ == "__main__":

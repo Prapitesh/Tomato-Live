@@ -54,7 +54,7 @@ class AiSupportServiceTest {
     String base = "http://" + host + ":11434";
     configure(base);
     server
-        .expect(requestTo(base + "/v1/chat/completions"))
+        .expect(org.springframework.test.web.client.ExpectedCount.twice(), requestTo(base + "/v1/chat/completions"))
         .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
     assertThrows(ResponseStatusException.class, () -> service.answer(actor, request));
     server.verify();
@@ -106,6 +106,34 @@ class AiSupportServiceTest {
   }
 
   @Test
+  void retriesTransientUnavailableAndReturnsVerifiedFacts() {
+    when(tracking.getSnapshot(id))
+        .thenReturn(new TrackingResponse(
+            id, OrderStatus.PLACED, false, null, null, null, null, null, 0, null));
+    server.expect(requestTo(BASE + "chat/completions"))
+        .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+    server.expect(requestTo(BASE + "chat/completions"))
+        .andRespond(withSuccess("""
+            {"choices":[{"message":{"role":"assistant","tool_calls":[
+            {"id":"one","type":"function","function":{
+            "name":"get_order_facts","arguments":{"order_id":"%s"}}}]}}]}
+            """.formatted(id), MediaType.APPLICATION_JSON));
+    assertEquals(OrderStatus.PLACED, service.answer(actor, request).facts().status());
+    server.verify();
+  }
+
+  @Test
+  void persistentUnavailableStopsAfterOneRetry() {
+    server.expect(org.springframework.test.web.client.ExpectedCount.twice(),
+            requestTo(BASE + "chat/completions"))
+        .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+    assertEquals(HttpStatus.SERVICE_UNAVAILABLE,
+        assertThrows(ResponseStatusException.class, () -> service.answer(actor, request))
+            .getStatusCode());
+    server.verify();
+  }
+
+  @Test
   void delayToolProducesEvidenceWithoutTrustingModelText() {
     when(tracking.getSnapshot(id))
         .thenReturn(new TrackingResponse(
@@ -146,6 +174,7 @@ class AiSupportServiceTest {
     var error = assertThrows(ResponseStatusException.class, () -> service.answer(actor, request));
     assertEquals(expected, error.getStatusCode().value());
     assertFalse(error.getReason().contains("private"));
+    server.verify();
   }
 
   @Test
