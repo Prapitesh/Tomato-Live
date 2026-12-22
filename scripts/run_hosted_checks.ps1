@@ -1,6 +1,6 @@
 # Run from the project root in a Windows PowerShell 5.1 terminal.
 # Only use an idle synthetic evaluation service and its mock signing value.
-param([switch]$CheckOnly, [switch]$LoadOnly)
+param([switch]$CheckOnly, [switch]$LoadOnly, [ValidateRange(1,32)][int]$PlacementWorkers = 16)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
@@ -31,7 +31,7 @@ try {
     Write-Host 'Waiting 65 seconds for prior synthetic riders to go offline...'
     Start-Sleep -Seconds 65
     Write-Host 'Running 100-rider, 300-order simulation...'
-    python scripts/simulate.py 300
+    python scripts/simulate.py 300 --placement-workers $PlacementWorkers
     if ($LASTEXITCODE -ne 0) { throw 'Load test failed. Review the output above.' }
     if ($LoadOnly) { Write-Host 'PASS: hosted load test passed.' }
     else { Write-Host 'PASS: all hosted test scripts passed.' }

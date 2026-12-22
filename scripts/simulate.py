@@ -1,7 +1,7 @@
 """Synthetic 100-rider simulator. Use an idle evaluation DB; deadline is 120 seconds."""
+import argparse
 import math
 import random
-import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -9,16 +9,25 @@ from test import call, pay, require_webhook_secret
 
 
 def main():
-    require_webhook_secret()
-    n = int(sys.argv[1]) if len(sys.argv) > 1 else 200
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("orders", nargs="?", type=int, default=200)
+    parser.add_argument("--placement-workers", type=int, default=16,
+                        help="Concurrent placement clients; use 8 on constrained hosting")
+    args = parser.parse_args()
+    n = args.orders
+    if not 1 <= args.placement_workers <= 32:
+        parser.error("--placement-workers must be between 1 and 32")
     if n <= 0:
         raise SystemExit("Order count must be positive.")
+
+    require_webhook_secret()
 
     # Isolate repeat runs spatially, including unfinished fixtures from older runs.
     # These are arbitrary synthetic coordinates, not a real user's location.
     rng = random.SystemRandom()
     near = dict(lat=round(rng.uniform(10, 30), 5), lng=round(rng.uniform(73, 87), 5))
     print("Synthetic test zone:", near, flush=True)
+    print("Placement workers:", args.placement_workers, flush=True)
     actors = call("/api/eval/actors", data=dict(riders=100, customers=10,
                   restaurants=1, near=near, rider_capacity=2))
     riders = actors["riders"]
@@ -119,7 +128,7 @@ def main():
                 group = (group + 1) % 5
                 stop.wait(max(.1, .6 + tick - time.monotonic()))
 
-    with ThreadPoolExecutor(max_workers=2) as workers, ThreadPoolExecutor(max_workers=16) as placement:
+    with ThreadPoolExecutor(max_workers=2) as workers, ThreadPoolExecutor(max_workers=args.placement_workers) as placement:
         moving = workers.submit(move)
         dispatching = workers.submit(dispatch)
         placements = [placement.submit(place, i) for i in range(n)]

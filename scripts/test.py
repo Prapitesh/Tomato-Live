@@ -1,6 +1,6 @@
 """Run on an isolated database with EVAL_ENABLED=true and WEBHOOK_SECRET set."""
 import os, time, uuid, hmac, json, urllib.request, urllib.error
-import threading, urllib.parse
+import threading, urllib.parse, random
 from http import client as http_client
 from concurrent.futures import ThreadPoolExecutor
 
@@ -50,7 +50,8 @@ def call(path, actor=None, data=None, headers=None, codes=(200,)):
         except urllib.error.HTTPError as e:
             code, result = e.code,e.read().decode()
     else:
-        code, result = request_json(path, raw, headers, 120 if path.endswith("/support/ask") else 10)
+        timeout = 120 if path.endswith("/support/ask") else 60 if path == "/api/eval/actors" else 10
+        code, result = request_json(path, raw, headers, timeout)
     assert code in codes,(path,code,result)
     return result
 
@@ -70,7 +71,9 @@ def pay(order, bad=False, codes=(200,)):
 
 if __name__=='__main__':
     require_webhook_secret()
-    near=dict(lat=17.4,lng=78.5)
+    # A unique synthetic zone prevents old unfinished orders from claiming this rider.
+    rng=random.SystemRandom()
+    near=dict(lat=rng.uniform(10,30),lng=rng.uniform(73,87))
     actors=call('/api/eval/actors',data=dict(riders=1,restaurants=1,customers=2,near=near,rider_capacity=1))
     r,s,c=actors['riders'][0],actors['restaurants'][0],actors['customers'][0]
     rp='/api/riders/'+r['id']
