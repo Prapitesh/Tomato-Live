@@ -13,8 +13,17 @@ public interface PaymentRepository extends JpaRepository<Payment, String> {
   @Modifying
   @Query(
       value =
-          "insert into payments(event_id,order_id,amount) values(:eventId,:orderId,:amount) on"
-              + " conflict do nothing",
+          """
+          with eligible as materialized (
+            select id from orders where id=:orderId and not paid
+              and status='PLACED' and total=:amount for update
+          ), recorded as (
+            insert into payments(event_id,order_id,amount)
+            select :eventId,id,:amount from eligible on conflict do nothing returning order_id
+          )
+          update orders o set paid=true,updated_at=clock_timestamp()
+          from recorded where o.id=recorded.order_id
+          """,
       nativeQuery = true)
-  int insertIfNew(String eventId, UUID orderId, BigDecimal amount);
+  int recordAndMarkPaid(String eventId, UUID orderId, BigDecimal amount);
 }

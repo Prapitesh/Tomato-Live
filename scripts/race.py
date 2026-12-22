@@ -18,6 +18,8 @@ def fixture(key):
     return sql(f"""
         with o as (insert into orders(customer_id,restaurant_id,idem_key,total,paid,status)
           values('{c}','{s}','{key}',250,true,'READY') returning id),
+        p as (insert into payments(event_id,order_id,amount)
+          select 'race-'||id::text,id,250 from o),
         j as (insert into dispatch_jobs(order_id,run_at) select id,now()+interval '30 seconds' from o)
         insert into offers(order_id,rider_id) select id,'{rid}' from o returning id
         """).splitlines()[0]
@@ -37,4 +39,9 @@ for _ in range(40):
         break
     time.sleep(.25)
 assert replacement, "Expired offer was not reassigned within ten seconds"
+winner = results[next(i for i,x in enumerate(results) if isinstance(x,dict))]
+reassigned = call('/api/riders/'+other['id']+'/offers/'+replacement[0]['offer_id']+'/accept',other,{})
+for rider,assignment in ((r,winner),(other,reassigned)):
+    for state in ('PICKED_UP','DELIVERED'):
+        call('/api/orders/'+assignment['order_id']+'/status',rider,dict(status=state))
 print('PASS: two distinct offers, one remaining slot, late acceptance rejected and reassigned')

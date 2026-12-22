@@ -118,10 +118,10 @@ class DispatchBonusTest {
     UUID order = UUID.randomUUID();
     when(jobs.lockNextDueOrder()).thenReturn(Optional.of(order));
     when(actors.findNearestAvailableRider(order, 5)).thenReturn(Optional.of(rider));
-    when(actors.hasDispatchSlot(rider)).thenReturn(false);
+    when(jobs.createOfferAndScheduleExpiry(order, rider)).thenReturn(0);
     assertTrue(service.processNextOrder());
     verify(jobs).scheduleRetry(order);
-    verify(jobs, never()).createOfferAndScheduleExpiry(order, rider);
+    verify(jobs).createOfferAndScheduleExpiry(order, rider);
   }
 
   @Test
@@ -134,7 +134,6 @@ class DispatchBonusTest {
     when(jobs.lockNextDueOrder()).thenReturn(Optional.of(order));
     when(jobs.isSurging(order)).thenReturn(false, true);
     when(actors.findNearestAvailableRider(order, 8)).thenReturn(Optional.of(rider));
-    when(actors.hasDispatchSlot(rider)).thenReturn(true);
     when(jobs.createOfferAndScheduleExpiry(order, rider)).thenReturn(1);
     service.processNextOrder();
     verify(jobs).scheduleRetry(order);

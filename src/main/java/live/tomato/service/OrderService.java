@@ -72,6 +72,12 @@ public class OrderService {
 
   @Transactional
   public OrderResponse updateStatus(AuthenticatedActor actor, UUID id, OrderStatus next) {
+    if (next != OrderStatus.CANCELLED && next != OrderStatus.PLACED) {
+      var changed =
+          orderRepository.transitionAndEnqueue(id, actor.id(), actor.role().claim(), next.name());
+      if (changed.isPresent()) return orderMapper.toResponse(changed.get());
+    }
+    // Preserve precise ownership/state/not-found errors and the cancellation rules.
     Order order = orderRepository.lockById(id).orElseThrow(this::missingOrder);
     if (!canTransition(actor, order, next))
       throw new ResponseStatusException(CONFLICT, "Illegal transition or payment pending");

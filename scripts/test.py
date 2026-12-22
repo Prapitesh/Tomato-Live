@@ -66,7 +66,7 @@ def pay(order, bad=False, codes=(200,)):
     t=str(int(time.time()))
     key=b'bad' if bad else require_webhook_secret().encode()
     sig=hmac.digest(key,(t+'.'+json.dumps(event)).encode(),'sha256').hex()
-    call('/api/payments/webhook',data=event,headers={'X-Signature':f't={t},v1={sig}'},codes=codes)
+    return call('/api/payments/webhook',data=event,headers={'X-Signature':f't={t},v1={sig}'},codes=codes)
 
 if __name__=='__main__':
     require_webhook_secret()
@@ -85,10 +85,13 @@ if __name__=='__main__':
         call(p,actors['customers'][1],codes=(403,))
         call(p+'/status',s,dict(status='ACCEPTED'),codes=(409,))
         pay(oid,True,(401,))
-        pay(oid)
+        payments=list(pool.map(lambda _:pay(oid,codes=(200,409)),range(8)))
+        assert sum(isinstance(x,dict) for x in payments)==1,payments
         pay(oid,codes=(409,))
         for status in ['ACCEPTED','READY']:
-            call(p+'/status',s,dict(status=status))
+            transitions=list(pool.map(lambda _:call(p+'/status',s,dict(status=status),
+                                                   codes=(200,409)),range(8)))
+            assert sum(isinstance(x,dict) for x in transitions)==1,transitions
         for _ in range(40):
             offers=call(rp+'/offers',r)['offers']
             if offers: break
@@ -101,4 +104,4 @@ if __name__=='__main__':
         assert call('/api/support/ask',c,dict(order_id=oid,question='Why is it late?'))['facts']['status']=='READY'
         for status in ['PICKED_UP','DELIVERED']:
             call(p+'/status',r,dict(status=status))
-        print('PASS: 8 duplicate creates, ownership, payment gate, signature, replay, async offer, 8 accepts, SSE, support, delivery')
+        print('PASS: 8 duplicate creates, ownership, payment gate, signature, 8 competing payments, replay, 8 competing state changes, async offer, 8 accepts, SSE, support, delivery')

@@ -27,6 +27,7 @@ def main():
     lock = threading.Lock()
     created = set()
     ready = set()
+    assigned = set()
     delivered = {}
     rejected = 0
 
@@ -93,6 +94,9 @@ def main():
                     rejected += 1
                 continue
             assert assignment["order_id"] == oid and assignment["rider_id"] == rider["id"]
+            with lock:
+                assert oid not in assigned, "Duplicate successful assignment"
+                assigned.add(oid)
             for status in ("PICKED_UP", "DELIVERED"):
                 response = call("/api/orders/" + oid + "/status", rider, dict(status=status))
                 assert response["status"] == status
@@ -125,18 +129,18 @@ def main():
                     if task.done():
                         task.result()
                 with lock:
-                    counts = (len(created), len(ready), len(delivered), rejected)
+                    counts = (len(created), len(ready), len(delivered), rejected, len(assigned))
                     complete = len(delivered) == n and len(ready) == n
                     last_delivery = max(delivered.values(), default=start)
                 elapsed = time.monotonic() - start
                 print(f"{counts[0]} created, {counts[1]} ready, {counts[2]} delivered; "
-                      f"{counts[3]} rejected accepts; {elapsed:.1f} s", flush=True)
+                      f"{counts[4]} assigned; {counts[3]} rejected accepts; {elapsed:.1f} s", flush=True)
                 if complete:
                     assert last_delivery <= deadline, "Delivery deadline exceeded"
                     print(f"PASS: {n} unique deliveries in {last_delivery-start:.1f} s", flush=True)
                     break
                 if elapsed >= 120:
-                    raise AssertionError(f"120-second deadline exceeded: {counts[2]}/{n} delivered")
+                    raise AssertionError(f"120-second deadline exceeded: {counts[4]}/{n} assigned, {counts[2]}/{n} delivered")
                 stop.wait(1)
         finally:
             stop.set()

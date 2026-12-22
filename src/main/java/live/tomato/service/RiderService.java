@@ -2,19 +2,16 @@ package live.tomato.service;
 
 import static org.springframework.http.HttpStatus.CONFLICT;
 
-import java.util.List;
 import java.util.UUID;
 import live.tomato.dto.AssignmentResponse;
 import live.tomato.dto.LocationResponse;
 import live.tomato.dto.OffersResponse;
 import live.tomato.dto.Position;
-import live.tomato.enums.OrderStatus;
 import live.tomato.enums.Role;
 import live.tomato.mapper.OfferMapper;
 import live.tomato.repository.ActorRepository;
 import live.tomato.repository.DispatchJobRepository;
 import live.tomato.repository.OfferRepository;
-import live.tomato.repository.OrderRepository;
 import live.tomato.repository.RiderLocationRepository;
 import live.tomato.security.AuthenticatedActor;
 import org.springframework.stereotype.Service;
@@ -28,7 +25,6 @@ public class RiderService {
   private final DispatchJobRepository dispatchJobRepository;
   private final OfferRepository offerRepository;
   private final ActorRepository actorRepository;
-  private final OrderRepository orderRepository;
   private final OfferMapper offerMapper;
 
   public RiderService(
@@ -37,14 +33,12 @@ public class RiderService {
       DispatchJobRepository dispatchJobRepository,
       OfferRepository offerRepository,
       ActorRepository actorRepository,
-      OrderRepository orderRepository,
       OfferMapper offerMapper) {
     this.limiter = limiter;
     this.riderLocationRepository = riderLocationRepository;
     this.dispatchJobRepository = dispatchJobRepository;
     this.offerRepository = offerRepository;
     this.actorRepository = actorRepository;
-    this.orderRepository = orderRepository;
     this.offerMapper = offerMapper;
   }
 
@@ -76,20 +70,9 @@ public class RiderService {
             .lockById(riderId)
             .orElseThrow(() -> new ResponseStatusException(CONFLICT, "Unknown rider"))
             .getCapacity();
-    // A separate READ COMMITTED statement sees assignments committed while waiting.
-    if (orderRepository.countByRiderIdAndStatusIn(
-                riderId, List.of(OrderStatus.READY, OrderStatus.PICKED_UP))
-            >= capacity
-        || offerRepository.acceptIfAvailable(offerId, riderId) != 1)
+    // A fresh statement rechecks capacity and expiry after acquiring both locks.
+    if (dispatchJobRepository.acceptAssignAndRemoveJob(orderId, riderId, offerId, capacity) != 1)
       throw new ResponseStatusException(CONFLICT, "Expired, offline or at capacity");
-    var order =
-        orderRepository
-            .lockById(orderId)
-            .orElseThrow(() -> new ResponseStatusException(CONFLICT, "Order missing"));
-    if (order.getRiderId() != null || order.getStatus() != OrderStatus.READY)
-      throw new ResponseStatusException(CONFLICT, "Already assigned");
-    order.assignRider(riderId);
-    dispatchJobRepository.removeAssignedJob(orderId);
     return new AssignmentResponse(orderId, riderId);
   }
 }

@@ -53,6 +53,7 @@ Use each returned token as Authorization: Bearer TOKEN for its actor. Tokens las
 
 Run each Python 3 script against a fresh isolated test database with evaluation enabled. Set BASE_URL and the same WEBHOOK_SECRET as the server. Use manual environment setup for these tests because the quick-start script generates a private temporary secret.
 
+- python scripts/payment_edges.py checks concurrent idempotency, duplicate and cross-order payment events, timestamp and signature rejection, trailing JSON validation and cancellation.
 - python scripts/test.py checks the lifecycle, concurrent retries, payment errors, access control and SSE.
 - python scripts/queue_backlog.py seeds and checks 300 unserviceable jobs alongside the simulator, only on a fresh local database explicitly named tomato_queue_backlog_test. Use seed before the 300-order simulator and check afterward; configure psql for the same loopback database.
 - python scripts/race.py inserts synthetic offers to force contention. Point psql at the same disposable database with PGHOST, PGPORT, PGUSER and PGDATABASE. Never run against real orders.
@@ -65,6 +66,8 @@ Run each Python 3 script against a fresh isolated test database with evaluation 
 ## AI usage log
 
 AI assistance migrated persistence to six Spring Data JPA repositories and mapped the existing PostgreSQL tables. AI assistance produced the initial schema, Java services, setup script, tests and documentation. The generated implementation was compiled and exercised against PostgreSQL. A repeat test with old nearby riders demonstrated why the simulator needs isolated fixtures. The support endpoint now uses an OpenAI-compatible chat-completions API with model-selected tool calls, configured by AI_BASE_URL, AI_MODEL and optional AI_API_KEY. Before submission, personally review the code, rerun the tests and record any changes and unresolved issues.
+
+AI assistance helped review the atomic database updates and test signed webhook parsing, concurrency, and synthetic database reconciliation on 22 December.
 
 AI assistance also helped debug the provider path and timeout handling, format Java and Maven files, organize the Postman collection and run synthetic tests.
 

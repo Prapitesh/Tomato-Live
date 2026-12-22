@@ -32,12 +32,10 @@ public class DispatchService {
     if (candidate.isEmpty() && dispatchJobRepository.isSurging(orderId)) {
       candidate = actorRepository.findNearestAvailableRider(orderId, 8.0);
     }
-    if (candidate.isEmpty() || !actorRepository.hasDispatchSlot(candidate.get()))
+    // Reservation revalidates capacity in a fresh statement after the rider lock.
+    if (candidate.isEmpty()
+        || dispatchJobRepository.createOfferAndScheduleExpiry(orderId, candidate.get()) != 1)
       dispatchJobRepository.scheduleRetry(orderId);
-    else {
-      if (dispatchJobRepository.createOfferAndScheduleExpiry(orderId, candidate.get()) != 1)
-        throw new IllegalStateException("Dispatch job disappeared while locked");
-    }
     return true;
   }
 }

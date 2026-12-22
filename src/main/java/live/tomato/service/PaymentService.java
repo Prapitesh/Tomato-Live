@@ -4,12 +4,11 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import live.tomato.dto.PaymentData;
 import live.tomato.dto.PaymentEvent;
 import live.tomato.dto.PaymentResponse;
-import live.tomato.enums.OrderStatus;
-import live.tomato.repository.OrderRepository;
 import live.tomato.repository.PaymentRepository;
 import live.tomato.security.WebhookSignatureVerifier;
 import org.springframework.stereotype.Service;
@@ -19,17 +18,14 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class PaymentService {
   private final PaymentRepository paymentRepository;
-  private final OrderRepository orderRepository;
   private final ObjectMapper objectMapper;
   private final WebhookSignatureVerifier verifier;
 
   public PaymentService(
       PaymentRepository paymentRepository,
-      OrderRepository orderRepository,
       ObjectMapper objectMapper,
       WebhookSignatureVerifier verifier) {
     this.paymentRepository = paymentRepository;
-    this.orderRepository = orderRepository;
     this.objectMapper = objectMapper;
     this.verifier = verifier;
   }
@@ -40,7 +36,11 @@ public class PaymentService {
       throw new ResponseStatusException(UNAUTHORIZED, "Invalid signature or timestamp");
     PaymentEvent event;
     try {
-      event = objectMapper.readValue(rawBody, PaymentEvent.class);
+      event =
+          objectMapper
+              .readerFor(PaymentEvent.class)
+              .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+              .readValue(rawBody);
     } catch (java.io.IOException ex) {
       throw new ResponseStatusException(BAD_REQUEST, "Invalid payment");
     }
@@ -55,16 +55,9 @@ public class PaymentService {
       throw new ResponseStatusException(BAD_REQUEST, "Invalid payment");
     PaymentData data = event.data();
 
-    var order =
-        orderRepository
-            .lockById(data.orderId())
-            .orElseThrow(() -> new ResponseStatusException(CONFLICT, "Order mismatch"));
-    if (order.isPaid()
-        || order.getStatus() != OrderStatus.PLACED
-        || order.getTotal().compareTo(data.amount()) != 0
-        || paymentRepository.insertIfNew(event.id(), data.orderId(), data.amount()) != 1)
+    // Lock the eligible order, insert the unique event, and mark paid atomically.
+    if (paymentRepository.recordAndMarkPaid(event.id(), data.orderId(), data.amount()) != 1)
       throw new ResponseStatusException(CONFLICT, "Duplicate event or order mismatch");
-    order.markPaid();
     return new PaymentResponse(true);
   }
 }
